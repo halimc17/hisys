@@ -347,6 +347,8 @@ function pphProsesSemua($per, $unit)
 	$totalPph = 0;
 	$jumlahPph = 0;
 	$totalTj = 0;
+	## PPP: komponen 42 menyimpan PPh 21 sistem penuh; PPh 21 setelah dikurangi manual tersimpan di sdm_pph21_rincian.pph21 untuk laporan gaji
+	$simpanPenuh = (getindukPT($unit) == 'PPP');
 	try {
 		$owlPDO->beginTransaction();
 		## hanya hasil karyawan yang dihitung ulang (sistem gaji terpilih) yang diganti, sistem gaji lain tidak disentuh
@@ -369,10 +371,14 @@ function pphProsesSemua($per, $unit)
 		foreach ($pphHasil as $karyawanid => $hasil) {
 			$pph21 = $hasil[0];
 			$tj = $hasil[1];
-			if ($pph21 != 0) {
-				$stmtGaji->execute(array($karyawanid, $unit, '42', $pph21, $per));
-				$stmtPph->execute(array($karyawanid, $unit, $pph21, $per));
-				$totalPph += $pph21;
+			$pph21Simpan = $pph21;   # nilai komponen 42
+			if ($simpanPenuh && isset($pphRincian[$karyawanid]) && $pphRincian[$karyawanid]['sistem21'] > $pph21) {
+				$pph21Simpan = $pphRincian[$karyawanid]['sistem21'];
+			}
+			if ($pph21Simpan != 0) {
+				$stmtGaji->execute(array($karyawanid, $unit, '42', $pph21Simpan, $per));
+				$stmtPph->execute(array($karyawanid, $unit, $pph21Simpan, $per));
+				$totalPph += $pph21Simpan;
 				$jumlahPph++;
 			}
 			if ($tj != 0) {
@@ -438,6 +444,27 @@ function pphCekPpp($unit)
 	if (getindukPT($unit) != 'PPP') {
 		exit('Error, Fitur ini khusus unit PT PPP.');
 	}
+}
+
+/**
+ * PPh 21 tersimpan per karyawan sebagai pembanding hitungan. Komponen 42 di sdm_gaji berisi PPh 21 sistem penuh (PPP),
+ * sedangkan hitungan memakai PPh 21 setelah dikurangi manual, jadi nilai komponen 42 dibatasi snapshot sdm_pph21_rincian.pph21 periode itu bila ada.
+ */
+function pphTersimpanNetto($unit, $per)
+{
+	global $dbname;
+	$hasil = array();
+	foreach (pphAmbilSemua("select karyawanid, sum(jumlah) as jumlah from " . $dbname . ".sdm_gaji where kodeorg='" . $unit . "' and idkomponen='42' and periodegaji='" . $per . "' group by karyawanid") as $bar) {
+		$hasil[$bar['karyawanid']] = $bar['jumlah'];
+	}
+	if (count($hasil) > 0 && count(pphAmbilSemua("show tables from `" . $dbname . "` like 'sdm_pph21_rincian'")) > 0) {
+		foreach (pphAmbilSemua("select karyawanid, sum(pph21) as jumlah from " . $dbname . ".sdm_pph21_rincian where kodeorg='" . $unit . "' and periode='" . $per . "' group by karyawanid") as $bar) {
+			if (isset($hasil[$bar['karyawanid']]) && $hasil[$bar['karyawanid']] > $bar['jumlah']) {
+				$hasil[$bar['karyawanid']] = $bar['jumlah'];
+			}
+		}
+	}
+	return $hasil;
 }
 
 /** Tabel penghasilan lain sudah dibuat (jalankan sql_pph21_v3.sql bila belum) */
@@ -1189,6 +1216,7 @@ function pphPreviewInti($per, $unit, $tipe)
 	foreach (pphAmbilSemua("select id from " . $dbname . ".sdm_ho_component where pph21='0' and id not in (" . $komponenPengurangPajak . ")") as $bar) {
 		$daftarKecuali[] = "'" . $bar['id'] . "'";
 	}
+	$retJanNov = array();   # [karyawanid] => porsi manual yang ikut tersimpan di komponen 42 Jan-Nov (Desember)
 	$expph = count($daftarKecuali) > 0 ? implode(',', $daftarKecuali) : "''";
 
 	$bulan = substr($per, 5, 2);
@@ -1274,6 +1302,13 @@ function pphPreviewInti($per, $unit, $tipe)
 				$pph21_jan_nov[$bar['karyawanid']] = 0;
 			}
 			$pph21_jan_nov[$bar['karyawanid']] += $bar['jumlah'];
+		}
+		## komponen 42 PPP sudah memuat PPh 21 sistem penuh (termasuk porsi manual), jadi selisihnya terhadap snapshot sdm_pph21_rincian.pph21
+		## dikurangkan agar tidak terhitung dua kali bersama PPh 21 manual Jan-Nov
+		if (getindukPT($unit) == 'PPP' && count(pphAmbilSemua("show tables from `" . $dbname . "` like 'sdm_pph21_rincian'")) > 0) {
+			foreach (pphAmbilSemua("select g.karyawanid, sum(greatest(0, g.jumlah - r.pph21)) as jumlah from " . $dbname . ".sdm_gaji g inner join " . $dbname . ".sdm_pph21_rincian r on r.karyawanid=g.karyawanid and r.periode=g.periodegaji and r.kodeorg=g.kodeorg where g.idkomponen='42' and g.periodegaji >= '" . $tahunberjalan . "-01' and g.periodegaji <= '" . $tahunberjalan . "-11' and g.kodeorg='" . $unit . "' group by g.karyawanid") as $bar) {
+				$retJanNov[$bar['karyawanid']] = $bar['jumlah'];
+			}
 		}
 	}
 
@@ -1630,9 +1665,7 @@ function pphPreviewInti($per, $unit, $tipe)
 	## PPh 21 yang sudah tersimpan dari proses sebelumnya (pembanding di layar)
 	$tersimpan = array();
 	if (!$adaExcel) {
-		foreach (pphAmbilSemua("select karyawanid, sum(jumlah) as jumlah from " . $dbname . ".sdm_gaji where kodeorg='" . $unit . "' and idkomponen='42' and periodegaji='" . $per . "' group by karyawanid") as $bar) {
-			$tersimpan[$bar['karyawanid']] = $bar['jumlah'];
-		}
+		$tersimpan = pphTersimpanNetto($unit, $per);
 	}
 
 	foreach ($dtkarid as $karid) {
@@ -1767,7 +1800,7 @@ function pphPreviewInti($per, $unit, $tipe)
 			$gtpph21terutanghitung += $pph21Terhutang;
 
 			$stream .= "<td align=right >" . number_format($pph21Terhutang, 0) . " </td>";
-			$janNov = (isset($pph21_jan_nov[$karid]) ? $pph21_jan_nov[$karid] : 0) + (isset($manualJanNov[$karid]) ? $manualJanNov[$karid] : 0);   # hasil proses Jan-Nov + PPh 21 manual Jan-Nov
+			$janNov = max(0, (isset($pph21_jan_nov[$karid]) ? $pph21_jan_nov[$karid] : 0) + (isset($manualJanNov[$karid]) ? $manualJanNov[$karid] : 0) - (isset($retJanNov[$karid]) ? $retJanNov[$karid] : 0));   # hasil proses Jan-Nov + PPh 21 manual Jan-Nov (porsi manual yang sudah ada di komponen 42 dikurangkan)
 			$stream .= "<td align=right >" . number_format($janNov, 0) . " </td>";
 			$gtpph21_jan_nov += $janNov;
 
@@ -2467,9 +2500,7 @@ function pphPreviewKhl($per, $unit, $tipe)
 
 	$tersimpan = array();
 	if (!$adaExcel) {
-		foreach (pphAmbilSemua("select karyawanid, sum(jumlah) as jumlah from " . $dbname . ".sdm_gaji where kodeorg='" . $unit . "' and idkomponen='42' and periodegaji='" . $per . "' group by karyawanid") as $bar) {
-			$tersimpan[$bar['karyawanid']] = $bar['jumlah'];
-		}
+		$tersimpan = pphTersimpanNetto($unit, $per);
 	}
 
 	$no = 0;

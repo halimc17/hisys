@@ -146,6 +146,22 @@ function lppAmbilData($units, $per, $tipekar)
 		$pphSampai[$bar['karyawanid']] = $bar['jml'];
 	}
 
+	## PPP: kolom Lebih Bayar (snapshot proses PPh 21) dan keterangan perbedaan dengan laporan gaji; hanya bila ada unit PT PPP
+	$adaPpp = false;
+	$ketManual = false;
+	$lebihBayar = array();
+	$unitPpp = lppAmbilSemua("select kodeorganisasi from " . $dbname . ".organisasi where induk='PPP' and kodeorganisasi in (" . $daftarUnit . ")");
+	if (count($unitPpp) > 0 && count(lppAmbilSemua("show tables from `" . $dbname . "` like 'sdm_pph21_rincian'")) > 0) {
+		$adaPpp = true;
+		foreach (lppAmbilSemua("select karyawanid, sum(pph21lebih) as jml from " . $dbname . ".sdm_pph21_rincian where periode='" . $per . "' and kodeorg in (" . $daftarUnit . ") group by karyawanid") as $bar) {
+			$lebihBayar[$bar['karyawanid']] = $bar['jml'];
+		}
+		## keterangan hanya bila ada karyawan yang PPh 21 sistemnya lebih besar daripada PPh 21 setelah dikurangi manual
+		if (count(lppAmbilSemua("select karyawanid from " . $dbname . ".sdm_pph21_rincian where periode='" . $per . "' and kodeorg in (" . $daftarUnit . ") and pph21sistem > pph21 limit 1")) > 0) {
+			$ketManual = true;
+		}
+	}
+
 	$nmTipe = lppTipeKaryawan();
 	$nmJabatan = makeOption($dbname, 'sdm_5jabatan', 'kodejabatan,namajabatan');
 
@@ -169,6 +185,7 @@ function lppAmbilData($units, $per, $tipekar)
 			'bruto' => $b,
 			'pphbulan' => $p,
 			'pphsampai' => $s,
+			'lebih' => isset($lebihBayar[$id]) ? $lebihBayar[$id] : 0,
 		);
 	}
 	usort($baris, function ($a, $b) {
@@ -177,7 +194,7 @@ function lppAmbilData($units, $per, $tipekar)
 	});
 
 	$jumlahSemua = count($baris);
-	return array('baris' => array_slice($baris, 0, LPP_BATAS_BARIS), 'jumlah' => $jumlahSemua);
+	return array('baris' => array_slice($baris, 0, LPP_BATAS_BARIS), 'jumlah' => $jumlahSemua, 'adaPpp' => $adaPpp, 'ketManual' => $ketManual);
 }
 
 /** Keterangan filter yang dipakai (untuk layar, Excel, dan PDF) */
@@ -203,16 +220,19 @@ function lppLaporan($unit, $per, $tipekar, $tipe)
 	$baris = $data['baris'];
 	$info = lppInfoFilter($unit, $per, $tipekar, $data['jumlah']);
 	$tampilUnit = count($units) > 1;
+	$adaPpp = $data['adaPpp'];
+	$ketManual = $data['ketManual'];
 
-	$total = array('bruto' => 0, 'pphbulan' => 0, 'pphsampai' => 0);
+	$total = array('bruto' => 0, 'pphbulan' => 0, 'pphsampai' => 0, 'lebih' => 0);
 	foreach ($baris as $b) {
 		$total['bruto'] += $b['bruto'];
 		$total['pphbulan'] += $b['pphbulan'];
 		$total['pphsampai'] += $b['pphsampai'];
+		$total['lebih'] += $b['lebih'];
 	}
 
 	if ($tipe == 'pdf') {
-		lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit);
+		lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit, $adaPpp, $ketManual);
 		return;
 	}
 
@@ -222,13 +242,20 @@ function lppLaporan($unit, $per, $tipekar, $tipe)
 		$judulKolom[] = 'UNIT';
 	}
 	$judulKolom = array_merge($judulKolom, array('NIK', 'NAMA KARYAWAN', 'NPWP', 'STATUS PAJAK', 'TIPE KARYAWAN', 'JABATAN', 'BRUTO PAJAK', 'PPH 21 BULAN INI', 'PPH 21 S.D. BULAN INI'));
+	if ($adaPpp) {
+		$judulKolom[] = 'LEBIH BAYAR';
+	}
 	$kolom = count($judulKolom);
 
 	$html = '';
+	## keterangan di atas tabel supaya terlihat
+	$ketHtml = $ketManual ? "<div style='margin-bottom:6px;font-size:12px;color:#555'>Keterangan: PPh 21 pada laporan ini adalah PPh 21 sistem penuh (komponen 42) yang dijurnal dan dilaporkan ke pajak. Nilainya bisa lebih besar daripada PPh 21 di Rekap/Laporan Gaji karena PPh 21 manual (yang sudah dibayar/dilaporkan di luar sistem) dikurangkan pada laporan gaji, sehingga PPh 21 yang tampil di sana lebih kecil. Lebih Bayar = PPh 21 manual yang melebihi PPh 21 sistem pada periode ini; tidak dipotong dan baru diperhitungkan pada bulan Desember.</div>" : '';
 	if ($adaExcel) {
+		$html .= $ketHtml;
 		$html .= "<table class=sortable cellspacing=1 border=1>";
 	} else {
 		$html .= "<div style='margin:6px 2px;font-size:12px'>" . htmlspecialchars($info) . "</div>";
+		$html .= $ketHtml;
 		$html .= "<div class='table-scroll' style='max-height:75vh;overflow-y:auto'><table class=sortable cellspacing=1 cellpadding=5 style='width:100%;'>";
 	}
 
@@ -255,15 +282,19 @@ function lppLaporan($unit, $per, $tipekar, $tipe)
 		$html .= "<td align=right>" . number_format($b['bruto'], 0) . "</td>";
 		$html .= "<td align=right>" . number_format($b['pphbulan'], 0) . "</td>";
 		$html .= "<td align=right>" . number_format($b['pphsampai'], 0) . "</td>";
+		if ($adaPpp) {
+			$html .= "<td align=right>" . number_format($b['lebih'], 0) . "</td>";
+		}
 		$html .= "</tr>";
 	}
 	if ($no == 0) {
 		$html .= "<tr class=rowcontent><td colspan=" . $kolom . " align=center>Data tidak ditemukan</td></tr>";
 	} else {
-		$html .= "<tr class=rowcontent><td align=center colspan=" . ($kolom - 3) . "><b>TOTAL</b></td>"
+		$html .= "<tr class=rowcontent><td align=center colspan=" . ($kolom - ($adaPpp ? 4 : 3)) . "><b>TOTAL</b></td>"
 			. "<td align=right><b>" . number_format($total['bruto'], 0) . "</b></td>"
 			. "<td align=right><b>" . number_format($total['pphbulan'], 0) . "</b></td>"
-			. "<td align=right><b>" . number_format($total['pphsampai'], 0) . "</b></td></tr>";
+			. "<td align=right><b>" . number_format($total['pphsampai'], 0) . "</b></td>"
+			. ($adaPpp ? "<td align=right><b>" . number_format($total['lebih'], 0) . "</b></td>" : "") . "</tr>";
 	}
 	$html .= $adaExcel ? "</table>" : "</table></div>";
 
@@ -334,7 +365,7 @@ function lppFit($pdf, $teks, $lebar, $ukuran = 7)
 
 
 #=== PDF (landscape A4) ===
-function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit)
+function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit, $adaPpp = false, $ketManual = false)
 {
 	$kop = lppKop($unit, $per, $info);
 
@@ -344,6 +375,7 @@ function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit)
 			public $kop = array();
 			public $judulKolom = array();
 			public $lebar = array();
+			public $ketCatatan = '';
 
 			function Header()
 			{
@@ -360,6 +392,11 @@ function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit)
 				$this->SetFont('Arial', '', 8);
 				$this->Cell($width, 5, utf8_decode($this->kop['info']), 0, 1, 'C');
 				$this->Cell($width, 5, utf8_decode($this->kop['tarik']), 0, 1, 'C');
+				if ($this->ketCatatan != '') {
+					$this->SetFont('Arial', 'I', 7);
+					$this->MultiCell($width, 3.5, utf8_decode($this->ketCatatan), 0, 'L');
+					$this->SetFont('Arial', '', 8);
+				}
 				$this->Ln(1);
 				$this->SetFillColor(220, 220, 220);
 				$this->SetFont('Arial', 'B', 7);
@@ -388,12 +425,23 @@ function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit)
 		$lebar = array(9, 26, 58, 32, 14, 24, 36, 26, 24, 28);
 		$kunci = array(null, 'nik', 'nama', 'npwp', 'status', 'tipe', 'jabatan', 'bruto', 'pphbulan', 'pphsampai');
 	}
-	$angka = array('bruto', 'pphbulan', 'pphsampai');
+	if ($adaPpp) {
+		# kolom Lebih Bayar ditambah; lebar kolom lain dikecilkan agar tetap muat satu halaman landscape
+		$judulKolom[] = 'Lebih Bayar';
+		$kunci[] = 'lebih';
+		if ($tampilUnit) {
+			$lebar = array(9, 14, 24, 42, 28, 14, 20, 28, 26, 24, 28, 20);
+		} else {
+			$lebar = array(9, 26, 50, 30, 14, 22, 30, 26, 24, 26, 20);
+		}
+	}
+	$angka = array('bruto', 'pphbulan', 'pphsampai', 'lebih');
 
 	$pdf = new PDFLaporanPph21('L', 'mm', 'A4');
 	$pdf->kop = $kop;
 	$pdf->judulKolom = $judulKolom;
 	$pdf->lebar = $lebar;
+	$pdf->ketCatatan = $ketManual ? 'Keterangan: PPh 21 pada laporan ini adalah PPh 21 sistem penuh (komponen 42) yang dijurnal dan dilaporkan ke pajak. Nilainya bisa lebih besar daripada PPh 21 di Rekap/Laporan Gaji karena PPh 21 manual (yang sudah dibayar/dilaporkan di luar sistem) dikurangkan pada laporan gaji, sehingga PPh 21 yang tampil di sana lebih kecil. Lebih Bayar = PPh 21 manual yang melebihi PPh 21 sistem pada periode ini; tidak dipotong dan baru diperhitungkan pada bulan Desember.' : '';
 	$pdf->AliasNbPages();
 	$pdf->SetAutoPageBreak(false, 16);
 	$pdf->AddPage();
@@ -424,12 +472,20 @@ function lppKeluarPdf($baris, $total, $unit, $per, $info, $tampilUnit)
 		if ($pdf->GetY() + $tinggi > $pdf->h - $pdf->bMargin) {
 			$pdf->AddPage();
 		}
-		$lebarLabel = array_sum($lebar) - $lebar[count($lebar) - 3] - $lebar[count($lebar) - 2] - $lebar[count($lebar) - 1];
+		$nilaiTotal = array($total['bruto'], $total['pphbulan'], $total['pphsampai']);
+		if ($adaPpp) {
+			$nilaiTotal[] = $total['lebih'];
+		}
+		$jmlAngka = count($nilaiTotal);
+		$lebarLabel = array_sum($lebar);
+		for ($x = 1; $x <= $jmlAngka; $x++) {
+			$lebarLabel -= $lebar[count($lebar) - $x];
+		}
 		$pdf->SetFont('Arial', 'B', 7);
 		$pdf->Cell($lebarLabel, $tinggi, 'TOTAL', 1, 0, 'C');
-		$pdf->Cell($lebar[count($lebar) - 3], $tinggi, number_format($total['bruto'], 0), 1, 0, 'R');
-		$pdf->Cell($lebar[count($lebar) - 2], $tinggi, number_format($total['pphbulan'], 0), 1, 0, 'R');
-		$pdf->Cell($lebar[count($lebar) - 1], $tinggi, number_format($total['pphsampai'], 0), 1, 1, 'R');
+		foreach ($nilaiTotal as $x => $nilaiSel) {
+			$pdf->Cell($lebar[count($lebar) - $jmlAngka + $x], $tinggi, number_format($nilaiSel, 0), 1, ($x == $jmlAngka - 1) ? 1 : 0, 'R');
+		}
 	}
 
 	$pdf->Ln(2);

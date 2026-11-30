@@ -126,6 +126,9 @@ switch($proses)
                     $arrBag[$rSlip['karyawanid']]=$rSlip['bagian'];
                     $arrJbtn[$rSlip['karyawanid']]=$rSlip['namajabatan'];
                     $arrDept[$rSlip['karyawanid']]=$rSlip['nama'];
+                    if ($rSlip['idkomponen'] == '42') {
+                    	$rSlip['jumlah'] = slipPph21Net(isset($rSlip['kodeorg']) ? $rSlip['kodeorg'] : '', isset($rSlip['periodegaji']) ? $rSlip['periodegaji'] : '', $rSlip['karyawanid'], $rSlip['jumlah']);
+                    }
                     $arrJmlh[$rSlip['karyawanid'].$rSlip['idkomponen']]=$rSlip['jumlah'];
                     }
                 }
@@ -348,6 +351,9 @@ function AcceptPageBreak()
                     $arrBag[$rSlip['karyawanid']]=$rSlip['bagian'];
                     $arrJbtn[$rSlip['karyawanid']]=$rSlip['namajabatan'];
                     $arrDept[$rSlip['karyawanid']]=$rSlip['nama'];
+                    if ($rSlip['idkomponen'] == '42') {
+                    	$rSlip['jumlah'] = slipPph21Net(isset($rSlip['kodeorg']) ? $rSlip['kodeorg'] : '', isset($rSlip['periodegaji']) ? $rSlip['periodegaji'] : '', $rSlip['karyawanid'], $rSlip['jumlah']);
+                    }
                     $arrJmlh[$rSlip['karyawanid'].$rSlip['idkomponen']]=$rSlip['jumlah'];
 					$arrafd[$rSlip['karyawanid']]=$rSlip['subbagian'];
 					$arrtipekar[$rSlip['karyawanid']]=$rSlip['tipekaryawan'];
@@ -864,6 +870,9 @@ else
 						$arrDept[$rSlip['karyawanid']]=$rSlip['nama'];
 						$arrSubbagian[$rSlip['karyawanid']]=$rSlip['subbagian'];
 						$arrRek[$rSlip['karyawanid']]=$rSlip['norekeningbank'];
+						if ($rSlip['idkomponen'] == '42') {
+							$rSlip['jumlah'] = slipPph21Net(isset($rSlip['kodeorg']) ? $rSlip['kodeorg'] : '', isset($rSlip['periodegaji']) ? $rSlip['periodegaji'] : '', $rSlip['karyawanid'], $rSlip['jumlah']);
+						}
 						$arrJmlh[$rSlip['karyawanid'].$rSlip['idkomponen']]=$rSlip['jumlah'];
 						$arrTotal[$rSlip['idkomponen']]+=$rSlip['jumlah'];
                     }

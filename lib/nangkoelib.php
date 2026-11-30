@@ -1046,6 +1046,35 @@ function getindukPT($kodeorg)
 	return $hasil;
 }
 
+## PPP: komponen 42 (PPh 21) di sdm_gaji berisi PPh 21 sistem penuh; slip menampilkan PPh 21 setelah dikurangi PPh 21 manual (sdm_pph21_rincian.pph21)
+function slipPph21Net($kodeorg, $periode, $karyawanid, $jumlah)
+{
+	global $dbname;
+	static $cache = array();
+	if ($kodeorg == '' || $periode == '') {
+		return $jumlah;
+	}
+	$kunci = $kodeorg . '|' . $periode;
+	if (!isset($cache[$kunci])) {
+		$cache[$kunci] = array();
+		if (getindukPT($kodeorg) == 'PPP') {
+			$ada = fetchdata("show tables from `" . $dbname . "` like 'sdm_pph21_rincian'");
+			if (is_array($ada) && count($ada) > 0) {
+				$baris = fetchdata("select karyawanid, sum(pph21) as jml from " . $dbname . ".sdm_pph21_rincian where kodeorg='" . $kodeorg . "' and periode='" . $periode . "' group by karyawanid");
+				if (is_array($baris)) {
+					foreach ($baris as $b) {
+						$cache[$kunci][$b['karyawanid']] = $b['jml'];
+					}
+				}
+			}
+		}
+	}
+	if (isset($cache[$kunci][$karyawanid]) && $jumlah > $cache[$kunci][$karyawanid]) {
+		return $cache[$kunci][$karyawanid];
+	}
+	return $jumlah;
+}
+
 function getBlok($kodeorg, $kolom = 'luasareaproduktif')
 {
 	global $dbname;

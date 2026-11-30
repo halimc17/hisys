@@ -107,6 +107,9 @@ $sOrg="select namaorganisasi from ".$dbname.".organisasi where kodeorganisasi='"
                       $arrBag[$rSlip['karyawanid']]=$rSlip['bagian'];
                       $arrJbtn[$rSlip['karyawanid']]=$rSlip['namajabatan'];
                       $arrDept[$rSlip['karyawanid']]=$rSlip['nama'];
+                      if ($rSlip['idkomponen'] == '42') {
+                      	$rSlip['jumlah'] = slipPph21Net(isset($rSlip['kodeorg']) ? $rSlip['kodeorg'] : '', isset($rSlip['periodegaji']) ? $rSlip['periodegaji'] : '', $rSlip['karyawanid'], $rSlip['jumlah']);
+                      }
                       $arrJmlh[$rSlip['karyawanid'].$rSlip['idkomponen']]=$rSlip['jumlah'];
 
                       if($rSlip['plus']=='1')

@@ -274,6 +274,27 @@ while ($bar = $res->fetch()) {
 
 /*****************************************************************************************************************/
 
+## PPP: komponen 42 di sdm_gaji berisi PPh 21 sistem penuh; laporan menampilkan PPh 21 setelah dikurangi manual (snapshot sdm_pph21_rincian.pph21)
+$ketPph21Manual = false;
+if ($unit != '' && getindukPT($unit) == 'PPP') {
+	$resMnl = $owlPDO->query("show tables from `" . $dbname . "` like 'sdm_pph21_rincian'");
+	if ($resMnl && $resMnl->fetch(PDO::FETCH_NUM)) {
+		$netMnl = array();
+		$resMnl = $owlPDO->query("select karyawanid, sum(pph21) as jml from " . $dbname . ".sdm_pph21_rincian where kodeorg='" . $unit . "' and periode='" . $per . "' group by karyawanid");
+		if ($resMnl) {
+			foreach ($resMnl->fetchAll(PDO::FETCH_ASSOC) as $barMnl) {
+				$netMnl[$barMnl['karyawanid']] = $barMnl['jml'];
+			}
+		}
+		foreach ($rupiah as $kidMnl => $perKompMnl) {
+			if (isset($perKompMnl['42']) && isset($netMnl[$kidMnl]) && $perKompMnl['42'] > $netMnl[$kidMnl]) {
+				$rupiah[$kidMnl]['42'] = $netMnl[$kidMnl];
+				$ketPph21Manual = true;
+			}
+		}
+	}
+}
+
 @$tdttjtetap = count($dtkomtetp);
 if ($tdttjtetap == 0) {
 	$hd0 = 'hidden';
@@ -291,6 +312,10 @@ if ($tbrskomplus == 0) {
 
 /*****************************************************************************************************************/
 $stream = '';
+## Keterangan di atas tabel supaya terlihat (khusus PPP, hanya bila ada PPh 21 manual)
+if (!empty($ketPph21Manual)) {
+	$stream .= "<div style='margin-bottom:6px;font-size:12px;color:#555'>Keterangan: PPh 21 pada laporan ini adalah PPh 21 setelah dikurangi PPh 21 manual (yang sudah dibayar/dilaporkan di luar sistem), yaitu nilai yang benar-benar dipotong dari karyawan. Nilai PPh 21 sistem penuh yang dijurnal dan dilaporkan ke pajak berbeda, dan dapat dilihat pada Laporan PPh 21.</div>";
+}
 
 if ($proses == 'excel') {
 	$stream .= "<table class=sortable cellspacing=1 border=1>";
