@@ -2276,9 +2276,9 @@ switch ($method) {
 			if (in_array(getKary($param['karyawanid'],'tipekaryawan'),$arrkarybln)) {
 				cekmaxhkBln($param['karyawanid'],tanggalsystemx(tanggalnormal($param['tgl'])),'1','0','new',$exit='0');
 				
-				$arrtgl  = explode("-",$param['tgl']);
-				$thnx     = $arrtgl[0];
-				$blnx     = $arrtgl[1];
+				#$param['tgl'] di insert sudah berformat YYYYMMDD (tanggalsystem), jadi periode diambil dengan substr, bukan explode("-")
+				$thnx     = substr($param['tgl'],0,4);
+				$blnx     = substr($param['tgl'],4,2);
 				$periodex = $thnx."-".$blnx;
 				$jmlhkbln = 0;
 				$totalhkx = 0;

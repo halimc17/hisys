@@ -2628,7 +2628,8 @@ function syncVhcRunHk($dbname, $owlPDO, $notransaksi, $idkaryawan, $posisi = '0'
         }
         #upah per hari (HKE) saat transaksi, dipakai view vhc_runhk_vw untuk menghitung HK; hanya bila kolomnya sudah ada
         if (vhcRunhkAdaUpahHarian() && $tgl_kerja !== '') {
-            $rtUh = upahHarianTersimpan($idkaryawan, $tgl_kerja);
+            #$tgl_kerja dari header bisa berformat YYYYMMDD (tanggalsystem); upahHarianTersimpan butuh YYYY-MM-DD agar periode HKE terbaca
+            $rtUh = upahHarianTersimpan($idkaryawan, tanggalDbWakarPPP($tgl_kerja));
             $upahPart .= ", upahharian=" . ($rtUh === null ? "NULL" : "'" . $rtUh . "'");
         }
         $sqlUpd = "UPDATE " . $dbname . ".vhc_runhk 
@@ -2641,7 +2642,8 @@ function syncVhcRunHk($dbname, $owlPDO, $notransaksi, $idkaryawan, $posisi = '0'
                    VALUES ('" . $notransaksi . "','" . $idkaryawan . "','" . $posisi . "','" . $tgl_kerja . "','','" . $upahVal . "','" . $premiall . "','" . $dendaall . "','" . addslashes($keterangan) . "')";
         $owlPDO->exec($sqlIns);
         if (vhcRunhkAdaUpahHarian() && $tgl_kerja !== '') {
-            $rtUh = upahHarianTersimpan($idkaryawan, $tgl_kerja);
+            #$tgl_kerja dari header bisa berformat YYYYMMDD (tanggalsystem); upahHarianTersimpan butuh YYYY-MM-DD agar periode HKE terbaca
+            $rtUh = upahHarianTersimpan($idkaryawan, tanggalDbWakarPPP($tgl_kerja));
             if ($rtUh !== null) {
                 $owlPDO->exec("UPDATE " . $dbname . ".vhc_runhk SET upahharian='" . $rtUh . "' WHERE notransaksi='" . $notransaksi . "' AND idkaryawan='" . $idkaryawan . "'");
             }
