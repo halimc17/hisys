@@ -555,11 +555,14 @@ function pphManualPeriode($unit, $per)
 	return $hasil;
 }
 
-/** Karyawan yang ikut perhitungan unit & periode ini pada sistem gaji terpilih: [karyawanid] => baris (nik, nama, statuspajak) */
-function pphKaryawanScope($per, $unit, $sistem)
+/**
+ * Karyawan yang ikut perhitungan unit & periode ini pada sistem gaji terpilih: [karyawanid] => baris (nik, nama, statuspajak).
+ * $semua = true: tanpa syarat status pajak (template / upload / hapus Penghasilan Lain menampilkan semua karyawan unit & sistem gaji ini).
+ */
+function pphKaryawanScope($per, $unit, $sistem, $semua = false)
 {
 	$sqlDasar = pphSqlKaryawan($per, $unit);
-	if ($sistem == 'Harian' && getindukPT($unit) == 'PPP') {
+	if ($semua || ($sistem == 'Harian' && getindukPT($unit) == 'PPP')) {
 		$sqlDasar = preg_replace("/\s+and statuspajak <> ''/", '', $sqlDasar);   # KHL tidak memakai status pajak
 	}
 	$sql = preg_replace('/^select \*/', 'select karyawanid, nik, namakaryawan, statuspajak', $sqlDasar) . " and sistemgaji='" . $sistem . "' order by namakaryawan";
@@ -607,7 +610,7 @@ function pphPanelLain($unit, $per, $sistem)
 
 	$status = pphStatusPeriode($per, $unit);
 	$jenis = pphJenisTemplate();
-	$karyawan = pphKaryawanScope($per, $unit, $sistem);
+	$karyawan = pphKaryawanScope($per, $unit, $sistem, true);
 	$tersimpan = pphLainTersimpan($unit, $per, array_keys($karyawan));
 
 	$total = array();
@@ -684,7 +687,7 @@ function pphTemplateLain($unit, $per, $sistem)
 	if (count($jenis) == 0) {
 		exit('Error, Belum ada jenis penghasilan lain yang aktif.');
 	}
-	$karyawan = pphKaryawanScope($per, $unit, $sistem);
+	$karyawan = pphKaryawanScope($per, $unit, $sistem, true);
 	if (count($karyawan) == 0) {
 		exit('Error, Tidak ada karyawan sistem gaji ' . $sistem . ' pada unit dan periode ini.');
 	}
@@ -926,7 +929,7 @@ function pphUploadLain($per, $unit, $sistem)
 		exit('Error, Tidak ada kolom jenis penghasilan di file.');
 	}
 
-	$scope = pphKaryawanScope($per, $unit, $sistem);
+	$scope = pphKaryawanScope($per, $unit, $sistem, true);
 	$scopeInt = array();
 	foreach ($scope as $kid => $k) {
 		$scopeInt[(int) $kid] = $kid;
@@ -1031,7 +1034,7 @@ function pphHapusLain($per, $unit, $sistem)
 	if ($status['akunTutup']) {
 		exit('Error, Periode akuntansi ' . $per . ' SUDAH ditutup, data tidak bisa dihapus.');
 	}
-	$scope = pphKaryawanScope($per, $unit, $sistem);
+	$scope = pphKaryawanScope($per, $unit, $sistem, true);
 	$terhapus = 0;
 	try {
 		$owlPDO->beginTransaction();

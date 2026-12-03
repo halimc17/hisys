@@ -1186,6 +1186,8 @@ if(count($kgwbnetto)==0){
 										$rpHKbesar=$HKbesar*$upah1hk; $rpHKkecil=$HKkecil*$upah1hk; $rpHKbesarpot=$HKbesarpot*$upah1hk; $rpHKkecilpot=$HKkecilpot*$upah1hk;
 										if(!is_nan($HKbesar) and !is_nan($HKkecil) and !is_nan($HKbesarpot) and !is_nan($HKkecilpot) and !is_nan($upah1hk)){
 											$kunciHk=$tglpnn.'|'.$kary;
+											#Sisa pembulatan mengikuti buah yang diinput: tanpa jjg buah kecil -> semua ke buah besar, tanpa jjg buah besar -> semua ke buah kecil
+											$tanpaKecil=((float)$jjgbuahkecil<=0); $tanpaBesar=(!$tanpaKecil and (float)$jjgbuahbesar<=0);
 											if(!isset($hkCum[$kunciHk])){
 												$hkCum[$kunciHk]=array('hk'=>0,'hkr'=>0,'rp'=>0,'pot'=>0,'potr'=>0,'rpp'=>0);
 											}
@@ -1193,21 +1195,21 @@ if(count($kgwbnetto)==0){
 											$hkCum[$kunciHk]['hk']+=($HKbesar+$HKkecil);
 											$sen=(int)round($hkCum[$kunciHk]['hk']*100)-$hkCum[$kunciHk]['hkr'];
 											$hkCum[$kunciHk]['hkr']+=$sen;
-											$senBesar=(int)round($HKbesar*100); if($senBesar>$sen){ $senBesar=$sen; }
+											$senBesar=(int)round($HKbesar*100); if($senBesar>$sen){ $senBesar=$sen; } if($tanpaKecil){ $senBesar=$sen; }elseif($tanpaBesar){ $senBesar=0; }
 											$HKbesar=$senBesar/100; $HKkecil=($sen-$senBesar)/100;
 											$rpSen=(int)round($hkCum[$kunciHk]['hkr']/100*$upah1hk*100)-$hkCum[$kunciHk]['rp'];
 											$hkCum[$kunciHk]['rp']+=$rpSen;
-											$rpSenBesar=(int)round($HKbesar*$upah1hk*100); if($rpSenBesar>$rpSen and $rpSen>=0){ $rpSenBesar=$rpSen; }
+											$rpSenBesar=(int)round($HKbesar*$upah1hk*100); if($rpSenBesar>$rpSen and $rpSen>=0){ $rpSenBesar=$rpSen; } if($tanpaKecil){ $rpSenBesar=$rpSen; }elseif($tanpaBesar){ $rpSenBesar=0; }
 											$rpHKbesar=$rpSenBesar/100; $rpHKkecil=($rpSen-$rpSenBesar)/100;
 											#HK potongan (besar + kecil)
 											$hkCum[$kunciHk]['pot']+=($HKbesarpot+$HKkecilpot);
 											$senP=(int)round($hkCum[$kunciHk]['pot']*100)-$hkCum[$kunciHk]['potr'];
 											$hkCum[$kunciHk]['potr']+=$senP;
-											$senPBesar=(int)round($HKbesarpot*100); if($senPBesar>$senP){ $senPBesar=$senP; }
+											$senPBesar=(int)round($HKbesarpot*100); if($senPBesar>$senP){ $senPBesar=$senP; } if($tanpaKecil){ $senPBesar=$senP; }elseif($tanpaBesar){ $senPBesar=0; }
 											$HKbesarpot=$senPBesar/100; $HKkecilpot=($senP-$senPBesar)/100;
 											$rpSenP=(int)round($hkCum[$kunciHk]['potr']/100*$upah1hk*100)-$hkCum[$kunciHk]['rpp'];
 											$hkCum[$kunciHk]['rpp']+=$rpSenP;
-											$rpSenPBesar=(int)round($HKbesarpot*$upah1hk*100); if($rpSenPBesar>$rpSenP and $rpSenP>=0){ $rpSenPBesar=$rpSenP; }
+											$rpSenPBesar=(int)round($HKbesarpot*$upah1hk*100); if($rpSenPBesar>$rpSenP and $rpSenP>=0){ $rpSenPBesar=$rpSenP; } if($tanpaKecil){ $rpSenPBesar=$rpSenP; }elseif($tanpaBesar){ $rpSenPBesar=0; }
 											$rpHKbesarpot=$rpSenPBesar/100; $rpHKkecilpot=($rpSenP-$rpSenPBesar)/100;
 											#Batas 1 HK per orang per tanggal LINTAS transaksi premi pemanen: HK yang sudah dipakai transaksi unit/divisi lain dikurangkan dari kuota.
 											#Bagian yang melebihi kuota tidak dibayar sebagai HK, nilainya dipindah ke premi lebih basis supaya total rupiah tetap (sama seperti Premi BM TBS).
@@ -1220,7 +1222,7 @@ if(count($kgwbnetto)==0){
 												if($senBoleh<$senAsli){
 													$netBesarLama=$rpHKbesar-$rpHKbesarpot; $netKecilLama=$rpHKkecil-$rpHKkecilpot;
 													$fHk=($senAsli>0)?($senBoleh/$senAsli):0;
-													$senB=(int)round($HKbesar*100*$fHk); if($senB>$senBoleh){ $senB=$senBoleh; }
+													$senB=(int)round($HKbesar*100*$fHk); if($senB>$senBoleh){ $senB=$senBoleh; } if($tanpaKecil){ $senB=$senBoleh; }elseif($tanpaBesar){ $senB=0; }
 													$HKbesar=$senB/100; $HKkecil=($senBoleh-$senB)/100;
 													$HKbesarpot=round($HKbesarpot*$fHk,2); $HKkecilpot=round($HKkecilpot*$fHk,2);
 													$rpHKbesar=round($HKbesar*$upah1hk,2); $rpHKkecil=round($HKkecil*$upah1hk,2);
