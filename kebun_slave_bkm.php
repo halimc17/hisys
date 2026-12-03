@@ -3701,7 +3701,13 @@ switch ($method) {
 		// if(!empty($dataH[0]['nikasisten'])) $arrUpload[]['nik'] = $dataH[0]['nikasisten'];
 		if(!empty($dataH[0]['keranimuat'])) $arrUpload[]['nik'] = $dataH[0]['keranimuat'];
 		
-		$str = "select * from ".$dbname.".sdm_absensidt where norefrensi = '".$param['notransaksi']."' and nobkm='".$nobkm."'";
+		$optPt = makeOption($dbname, 'organisasi', 'kodeorganisasi,induk', "kodeorganisasi='".$kodeorg."'");
+		$kodept = isset($optPt[$kodeorg]) ? $optPt[$kodeorg] : '';
+		$filterCuti = "";
+		if (in_array($kodept, array('CAR', 'DMA', 'LAN', 'MHA'))) {
+			$filterCuti = " and absensi not like 'CUTI%'";
+		}
+		$str = "select * from ".$dbname.".sdm_absensidt where norefrensi = '".$param['notransaksi']."' and nobkm='".$nobkm."'".$filterCuti;
 		$res = fetchData($str);
 		foreach($res as $row){
 			$arrUpload[]['nik'] = $row['karyawanid'];
