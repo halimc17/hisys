@@ -2720,6 +2720,8 @@ function previewPJD(nosk, ev) {
     tujuan +
     "'></iframe>";
   showDialog1(title, content, width, height, ev);
+  //popup bisa sudah dibuat dialog lain dengan lebar lain; paksa lebar agar iframe tidak jatuh ke 300px
+  document.getElementById("dynamic1").style.width = width + "px";
 }
 function form() {
   width = "";
@@ -2988,6 +2990,8 @@ function detailPDFv2(nojurnal, kodeorg, ev) {
     tujuan +
     "'></iframe>";
   showDialog2(title, content, width, height, ev);
+  //popup bisa sudah dibuat dialog lain dengan lebar lain; paksa lebar agar iframe tidak jatuh ke 300px
+  document.getElementById("dynamic2").style.width = width + "px";
 }
 //======================== IOPS =============================//
 function form() {

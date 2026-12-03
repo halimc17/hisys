@@ -7,6 +7,8 @@ function pdftbs(notransaksi,tujuan) {
 	height = '500';
 	title = "";
 	showDialog1(title, content, width, height, 'event');
+	//popup bisa sudah dibuat dialog lain dengan lebar lain; paksa lebar agar iframe tidak jatuh ke 300px
+	document.getElementById("dynamic1").style.width = width + "px";
 }
 
 function pdftbs2(notransaksi,tujuan) {
@@ -30,6 +32,8 @@ function pdftimbangan(notransaksi,table,tujuan) {
 	height = '500';
 	title = "";
 	showDialog5(title, content, width, height, 'event');
+	//popup bisa sudah dibuat dialog lain dengan lebar lain; paksa lebar agar iframe tidak jatuh ke 300px
+	document.getElementById("dynamic5").style.width = width + "px";
 }
 
 

@@ -199,6 +199,9 @@ function detailpdfpjdinas(notransaksi, ev, jenis) {
     tujuan +
     "'></iframe>";
   showDialog1(title, content, width, height, ev);
+  //dynamic1 bisa sudah dibuat dialog lain (mis. Approval Form) dengan lebar lain; showDialog1 tidak
+  //memperbarui lebarnya, sehingga iframe jatuh ke lebar bawaan 300px. Paksa lebar sesuai permintaan.
+  document.getElementById("dynamic1").style.width = width + "px";
 }
 
 function getdataperjalanandinas(id, kolom, kodeapproval, kodeorg) {
