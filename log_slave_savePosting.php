@@ -91,11 +91,29 @@ if (isTransactionPeriod()){
         // exit("Warning: Kode Barang tidak standard");
     // }
 	
+	// pemakaian (tipe 5): kunci per baris yang diposting, supaya dua request bersamaan (klik ganda) tidak sama-sama lolos cek
+	// di bawah lalu dijurnal dua kali. Kunci lepas otomatis saat request selesai (koneksi tidak persistent).
+	if ($tipetransaksi == '5') {
+		$stKunci = $owlPDO->prepare("select get_lock(?, 30)");
+		$stKunci->execute(array('hisys_post_'.md5($notransaksi.'|'.$kodebarang.'|'.$blok.'|'.$kodemesin.'|'.$kodekegiatan)));
+		if ($stKunci->fetchColumn() != 1) {
+			exit("Warning : Barang ".$kodebarang." blok ".$blok." sedang diposting, silakan coba lagi.");
+		}
+	}
+
 	## Periksa apakah sudah pernah mempengaruhi saldo
     $statussaldo = 0;
     $str = "select statussaldo from ".$dbname.".log_transaksidt where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".$blok."' and nopp='".$nopp."'";
 	$res=fetchdata($str);
 	$statussaldo = ($res[0]['statussaldo']==''?'0':$res[0]['statussaldo']);
+	// pemakaian (tipe 5): cek juga baris persis di detail proporsi dan log_transaksidt (blok + kendaraan + kegiatan, tanpa nopp),
+	// karena nopp pemakaian tersimpan 'NULL' sehingga cek di atas tidak pernah kena dan baris yang terkirim ulang dijurnal dua kali
+	if ($tipetransaksi == '5' and $statussaldo == '0') {
+		$stCekPosting = $owlPDO->prepare("select max(statussaldo) from (select statussaldo from ".$dbname.".log_transaksidt_detail where notransaksi=? and kodebarang=? and kodeblok=? and kodemesin=? and kodekegiatan=? union all select statussaldo from ".$dbname.".log_transaksidt where notransaksi=? and kodebarang=? and kodeblok=? and kodemesin=? and kodekegiatan=?) x");
+		$stCekPosting->execute(array($notransaksi, $kodebarang, $blok, $kodemesin, $kodekegiatan, $notransaksi, $kodebarang, $blok, $kodemesin, $kodekegiatan));
+		$cekPosting = $stCekPosting->fetchColumn();
+		$statussaldo = ($cekPosting === false || $cekPosting === null || $cekPosting === '' ? '0' : $cekPosting);
+	}
 
     if ($statussaldo > 0 and $statussaldo != ''){
 		## dilewati karena sudah membentuk jurnal
@@ -2417,13 +2435,9 @@ if (isTransactionPeriod()){
 
 							$updflagststussaldo = "update ".$dbname.".log_transaksidt_detail set statussaldo='1', jumlahlalu='".$saldoakhirqty."', hargarata='".$newhargarata."' where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".$blok."' and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."'";
 							
-							$str_c_adaUpdate = "select * from ".$dbname.".log_transaksidt where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".substr($blok,0,9)."' and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."' limit 1";
-							$res_c_adaUpdate = fetchdata($str_c_adaUpdate);
-							if(count($res_c_adaUpdate) > 0){
-								$updflagststussaldo_dt = "update ".$dbname.".log_transaksidt set statussaldo='1', jumlahlalu='".$saldoakhirqty."', hargarata='".$newhargarata."' where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".substr($blok,0,9)."' and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."'";
-							}else{
-								$updflagststussaldo_dt = "update ".$dbname.".log_transaksidt set statussaldo='1', jumlahlalu='".$saldoakhirqty."', hargarata='".$newhargarata."' where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".substr($blok,0,6)."' and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."'";
-							}
+							// tandai juga baris induk di log_transaksidt (kodeblok 9/6 huruf, atau unit 4 huruf) yang kodebloknya awalan blok ini,
+							// supaya baris induk tidak muncul lagi sebagai belum posting lalu dijurnal ulang (jurnal dobel)
+							$updflagststussaldo_dt = "update ".$dbname.".log_transaksidt set statussaldo='1', jumlahlalu='".$saldoakhirqty."', hargarata='".$newhargarata."' where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok<>'' and '".$blok."' like concat(kodeblok,'%') and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."'";
 							
 						}else{
 							$updflagststussaldo = "update ".$dbname.".log_transaksidt_detail set statussaldo='1', jumlahlalu='".$saldoakhirqty."', hargarata='".$newhargarata."' where notransaksi='".$notransaksi."' and kodebarang='".$kodebarang."' and kodeblok='".$blok."' and kodemesin ='".$kodemesin."' and kodekegiatan ='".$kodekegiatan."'";

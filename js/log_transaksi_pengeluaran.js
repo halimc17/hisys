@@ -557,6 +557,18 @@ function saveItemBast() {
 		// alertify.alert('Departemen atau Nama karyawan harus dipilih.');return;
 		// }
 		
+		// barang + kegiatan + kendaraan yang sama tidak boleh ada di afdeling dan di blok di dalamnya sekaligus
+		var barisBast = document.querySelectorAll('#bastcontainer tr[data-kodeblok]');
+		for (var ib = 0; ib < barisBast.length; ib++) {
+			var blokAda = barisBast[ib].getAttribute('data-kodeblok');
+			if (method == 'update' && blokAda == olbBlok && barisBast[ib].getAttribute('data-mesin') == oldmesin) continue;
+			if (blok != '' && blokAda != '' && blokAda != blok && barisBast[ib].getAttribute('data-kodebarang') == kodebarang
+				&& barisBast[ib].getAttribute('data-kegiatan') == kegiatan && barisBast[ib].getAttribute('data-mesin') == mesin
+				&& (blok.indexOf(blokAda) == 0 || blokAda.indexOf(blok) == 0)) {
+				alertify.alert('Barang ' + kodebarang + ' dengan kegiatan ' + kegiatan + ' sudah ada di ' + blokAda + ', yang mencakup atau berada di dalam ' + blok + '. Gabungkan ke satu baris atau pilih kegiatan lain.');
+				return;
+			}
+		}
 		if (kegiatan.substr(0, 5) == '41102') {
 			if (mesin == '') {
 				alertify.alert('Untuk Kegiatan akun transit harap mengisikan kendaraan');

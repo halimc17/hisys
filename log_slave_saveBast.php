@@ -284,6 +284,21 @@ if(isTransactionPeriod())//check if transaction period is normal
 		}
 	}
 
+	// barang + kegiatan + kendaraan yang sama tidak boleh ada di afdeling dan di blok di dalamnya sekaligus,
+	// karena pecahan bloknya bentrok di log_transaksidt_detail (salah satu akan hilang)
+	if(($status==0 or $status==1 or $status==2) and $blok!=''){
+		$blokEditLama = ($status==2 and isset($_POST['olbBlok'])) ? $_POST['olbBlok'] : '';
+		$mesinEditLama = ($status==2 and isset($_POST['oldmesin'])) ? $_POST['oldmesin'] : '';
+		$stOverlap = $owlPDO->prepare("select kodeblok from ".$dbname.".log_transaksidt where notransaksi=? and kodebarang=? and kodekegiatan=? and kodemesin=?
+			and kodeblok<>'' and kodeblok<>? and (? like concat(kodeblok,'%') or kodeblok like concat(?,'%'))
+			and not (kodeblok=? and kodemesin=?) limit 1");
+		$stOverlap->execute(array($nodok, $kodebarang, $kegiatan, $mesin, $blok, $blok, $blok, $blokEditLama, $mesinEditLama));
+		$blokBentrok = $stOverlap->fetchColumn();
+		if($blokBentrok !== false){
+			exit("Warning : Barang ".$kodebarang." dengan kegiatan ".$kegiatan." sudah ada di ".$blokBentrok.", yang mencakup atau berada di dalam ".$blok.". Gabungkan ke satu baris atau pilih kegiatan lain.");
+		}
+	}
+
 	//=============================start input/update	
 	//status=0
 	
@@ -479,7 +494,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 						// end jumlah luas area
 						if($jumlah_blok > 0){
 							// delete insert
-							$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
+							$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatan."' and kodemesin='".$mesin."' ";
 							try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 							// insert
 							$str2="select * from ".$dbname.".setup_blok where kodeorg like '".$blok."%'  and statusblok = '".$statusblok."' and luasareaproduktif > 0 group by kodeorg";
@@ -503,7 +518,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 									$str="delete from ".$dbname.".log_transaksidt where kodebarang='".$kodebarang."' and notransaksi='".$nodok."' and kodeblok = '".$blok."' ";
 									try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
-									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
+									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatan."' and kodemesin='".$mesin."' ";
 									try{$owlPDO->exec($str_d);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
 									exit("warning : Nilai proporsi [".$round_nilaiproporsi."] untuk blok ".$val['kodeorg']." tidak boleh kurang dari sama dengan 0... ");
@@ -680,7 +695,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 						// end jumlah luas area
 						if($jumlah_blok > 0){
 							// delete insert
-							$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
+							$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatan."' and kodemesin='".$mesin."' ";
 							try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 							// insert
 							$str2="select * from ".$dbname.".setup_blok where kodeorg like '".$blok."%'  and statusblok = '".$statusblok."' and luasareaproduktif > 0 group by kodeorg";
@@ -704,7 +719,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 									$str="delete from ".$dbname.".log_transaksidt where kodebarang='".$kodebarang."' and notransaksi='".$nodok."' and kodeblok = '".$blok."' ";
 									try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
-									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
+									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatan."' and kodemesin='".$mesin."' ";
 									try{$owlPDO->exec($str_d);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
 									exit("warning : Nilai proporsi [".$round_nilaiproporsi."] untuk blok ".$val['kodeorg']." tidak boleh kurang dari sama dengan 0... ");
@@ -806,6 +821,13 @@ if(isTransactionPeriod())//check if transaction period is normal
 		
 		
 		
+		// data lama baris yang diedit (blok, kendaraan, kegiatan), untuk menghapus detail proporsi lamanya saja
+		$oldBlok = isset($_POST['olbBlok']) ? $_POST['olbBlok'] : '';
+		$oldMesin = isset($_POST['oldmesin']) ? $_POST['oldmesin'] : '';
+		$stKegLama = $owlPDO->prepare("select kodekegiatan from ".$dbname.".log_transaksidt where notransaksi=? and kodebarang=? and kodeblok=? and kodemesin=? limit 1");
+		$stKegLama->execute(array($nodok, $kodebarang, $oldBlok, $oldMesin));
+		$oldKegiatan = $stKegLama->fetchColumn();
+		$oldKegiatan = ($oldKegiatan === false ? $kegiatan : $oldKegiatan);
 		$str="update ".$dbname.".log_transaksidt set
 			  `jumlah`=".$qty.",
 			  `updateby`=".$user.",
@@ -849,10 +871,11 @@ if(isTransactionPeriod())//check if transaction period is normal
 						$res1 = fetchData($str1);
 						$jumlah_area = $res1[0]['t_luasareaproduktif'];
 						// end jumlah luas area
+						// hapus detail proporsi lama baris yang diedit (juga saat blok baru tidak punya sub-blok)
+						$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$oldBlok."%' and kodekegiatan='".$oldKegiatan."' and kodemesin='".$oldMesin."' ";
+						try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 						if($jumlah_blok > 0){
-							// delete insert
-							$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
-							try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
+							// insert ulang
 							// insert
 							$str2="select * from ".$dbname.".setup_blok where kodeorg like '".$blok."%'  and statusblok = '".$statusblok."' and luasareaproduktif > 0 group by kodeorg";
 							$res2 = fetchData($str2);
@@ -875,7 +898,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 									$str="delete from ".$dbname.".log_transaksidt where kodebarang='".$kodebarang."' and notransaksi='".$nodok."' and kodeblok = '".$blok."' ";
 									try{$owlPDO->exec($str);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
-									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' ";
+									$str_d="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."' and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatan."' and kodemesin='".$mesin."' ";
 									try{$owlPDO->exec($str_d);}catch(PDOException $e){print $e->getMessage();die();exit(0);}
 
 									exit("warning : Nilai proporsi [".$round_nilaiproporsi."] untuk blok ".$val['kodeorg']." tidak boleh kurang dari sama dengan 0... ");
@@ -976,11 +999,16 @@ if(isTransactionPeriod())//check if transaction period is normal
 	//===========delete ==========================
 	//status=5
 	if($status==5) { //delete item not header		   	 
+		// kegiatan baris yang dihapus, supaya detail proporsi baris lain (kegiatan beda) di blok yang sama tidak ikut terhapus
+		$stKegHapus = $owlPDO->prepare("select kodekegiatan from ".$dbname.".log_transaksidt where notransaksi=? and kodebarang=? and kodeblok=? and kodemesin=? limit 1");
+		$stKegHapus->execute(array($nodok, $kodebarang, $blok, $kodemesin));
+		$kegiatanHapus = $stKegHapus->fetchColumn();
+		$kegiatanHapus = ($kegiatanHapus === false ? '' : $kegiatanHapus);
 		$str="delete from ".$dbname.".log_transaksidt where kodebarang='".$kodebarang."'
 			  and notransaksi='".$nodok."' and kodeblok='".$blok."' and kodemesin='".$kodemesin."'"; #exit("error".$str);
 		$affected_rows=$owlPDO->exec($str);
 		if($affected_rows>0){
-			$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."'  and kodeblok like '".$blok."%'  ";
+			$str="delete from ".$dbname.".log_transaksidt_detail where notransaksi='".$nodok."' and kodebarang='".$kodebarang."'  and kodeblok like '".$blok."%' and kodekegiatan='".$kegiatanHapus."' and kodemesin='".$kodemesin."' ";
 			$affected_rows=$owlPDO->exec($str);
 		}
 		
@@ -1041,7 +1069,7 @@ if(isTransactionPeriod())//check if transaction period is normal
 		}else{
 			$kodemesinx=$barj->kodemesin;
 		}
-		echo"<tr class=rowcontent>
+		echo"<tr class=rowcontent data-kodebarang='".$barj->kodebarang."' data-kodeblok='".$barj->kodeblok."' data-kegiatan='".$barj->kodekegiatan."' data-mesin='".$barj->kodemesin."'>
 			<td align=center>".$no."</td>
 			<td>".$barj->kodebarang."</td>
 			<td>".$namabarangk."</td>

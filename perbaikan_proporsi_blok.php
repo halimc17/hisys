@@ -88,7 +88,7 @@ $stHeader = $owlPDO->prepare("select totaldebet,totalkredit from " . $dbname . "
 $stPic = $owlPDO->prepare("select jumlah,presentase from " . $dbname . ".log_pemakaianpresentase where notransaksi=? and kodebarang=?");
 
 $updDetail = $owlPDO->prepare("update " . $dbname . ".log_transaksidt_detail set jumlah=?,hargarata=?
-    where notransaksi=? and nopp=? and kodebarang=? and kodeblok=? and kodemesin=? and kodesegment=?");
+    where notransaksi=? and nopp=? and kodebarang=? and kodeblok=? and kodemesin=? and kodesegment=? and kodekegiatan=?");
 $updJurnal = $owlPDO->prepare("update " . $dbname . ".keu_jurnaldt set jumlah=?,keterangan=? where nojurnal=? and nourut=?");
 $updHeader = $owlPDO->prepare("update " . $dbname . ".keu_jurnalht set totaldebet=?,totalkredit=? where nojurnal=?");
 
@@ -290,14 +290,14 @@ try {
     $owlPDO->beginTransaction();
     foreach ($plan as $p) {
         $d = $p['detail'];
-        $updDetail->execute([$p['qtybaru'], $p['hrbaru'], $d['notransaksi'], $d['nopp'], $d['kodebarang'], $d['kodeblok'], $d['kodemesin'], $d['kodesegment']]);
+        $updDetail->execute([$p['qtybaru'], $p['hrbaru'], $d['notransaksi'], $d['nopp'], $d['kodebarang'], $d['kodeblok'], $d['kodemesin'], $d['kodesegment'], $d['kodekegiatan']]);
         if ($updDetail->rowCount() != 1) {
             throw new Exception("Detail " . $p['kode'] . " blok " . $d['kodeblok'] . " tidak terupdate (rowCount " . $updDetail->rowCount() . ")");
         }
         $rollback[] = "update log_transaksidt_detail set jumlah=" . $p['qtylama'] . ",hargarata=" . $p['hrlama'] . " where notransaksi=" . $owlPDO->quote($d['notransaksi'])
             . " and nopp=" . $owlPDO->quote($d['nopp']) . " and kodebarang=" . $owlPDO->quote($d['kodebarang'])
             . " and kodeblok=" . $owlPDO->quote($d['kodeblok']) . " and kodemesin=" . $owlPDO->quote($d['kodemesin'])
-            . " and kodesegment=" . $owlPDO->quote($d['kodesegment']) . ";";
+            . " and kodesegment=" . $owlPDO->quote($d['kodesegment']) . " and kodekegiatan=" . $owlPDO->quote($d['kodekegiatan']) . ";";
 
         foreach ($p['lines'] as $ln) {
             $nilai = ($ln['jumlah'] > 0 ? 1 : -1) * $p['nilaibaru'];
