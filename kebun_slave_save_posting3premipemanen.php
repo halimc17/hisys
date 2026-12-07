@@ -378,6 +378,10 @@ foreach ($rupiahHTu as $njHt => $rpHt) {
 			$tmpKodeOrg2=$tmpKodeOrg;
 			foreach ($key1 as $karyd => $key2) {
 				foreach ($key2 as $blokkecil => $val) {
+					# Bulatkan 2 desimal per baris agar debet = kredit (selisih sen dari pembagian proporsi kg ke blok kecil)
+					foreach(array('upah','upahpot','premi','denda') as $kv){
+						$val[$kv]=round(isset($val[$kv])?(float)$val[$kv]:0,2);
+					}
 					$no+=1;
 
 					$nmkary=makeOption($dbname,$tabel,'karyawanid,namakaryawan',"karyawanid='".$karyd."'");
