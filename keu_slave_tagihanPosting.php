@@ -198,6 +198,55 @@ try {
 	$statJurnal = $rKode[0]['jurnal'];
 	$optSupp = makeOption($dbname, 'log_5supplier', 'supplierid,namasupplier', "supplierid='" . $dataH[0]['kodesupplier'] . "'");
 	$optTipeSupp = makeOption($dbname, 'log_5supkelompok', 'supplierid,tipe', "supplierid='" . $dataH[0]['kodesupplier'] . "'");
+
+	#keterangan jurnal khusus BASPK (sumber 'kt') dan SO PPh 23: depan nama kegiatan/jasa, belakang no invoice supplier (tanpa Trx)
+	#tipe lain tetap: ..., Trx: <notransaksi>
+	$ketKegiatan = '';
+	$ketAkhir = ', Trx: ' . $trxnya;
+	$isBaspk = (isset($rKode[0]['source']) && $rKode[0]['source'] == 'kt');
+	$isSoPph23 = false;
+	if (in_array($dataH[0]['tipeinvoice'], array('p', 'pon', 'pocbd')) && strpos($dataH[0]['nopo'], 'SO') !== false) {
+		foreach ($dataD as $rowKet) {
+			if ($rowKet['noakun'] == '1160104') { # PPh 23
+				$isSoPph23 = true;
+				break;
+			}
+		}
+	}
+	if ($isBaspk || $isSoPph23) {
+		$arrNamaKet = array();
+		if ($isBaspk) {
+			$sqlKet = "select distinct b.namakegiatan as nama from " . $dbname . ".log_baspk a join " . $dbname . ".setup_kegiatan b on a.kodekegiatan=b.kodekegiatan where a.notransaksi=?";
+			$prmKet = array($dataH[0]['nopo']);
+			if ($dataH[0]['termin'] != '') {
+				$sqlKet .= " and a.termin=?";
+				$prmKet[] = $dataH[0]['termin'];
+			}
+		} else {
+			$sqlKet = "select distinct b.namabarang as nama from " . $dbname . ".log_podt a join " . $dbname . ".log_5masterbarang b on a.kodebarang=b.kodebarang where a.nopo=?";
+			$prmKet = array($dataH[0]['nopo']);
+		}
+		$stmtKet = $owlPDO->prepare($sqlKet);
+		$stmtKet->execute($prmKet);
+		while ($barKet = $stmtKet->fetch(PDO::FETCH_ASSOC)) {
+			if (trim($barKet['nama']) != '') {
+				$arrNamaKet[] = trim($barKet['nama']);
+			}
+		}
+		if ($isBaspk && empty($arrNamaKet)) {
+			#cadangan: kegiatan dari detail invoice
+			$optNmKeg = makeOption($dbname, 'setup_kegiatan', 'kodekegiatan,namakegiatan');
+			foreach ($dataD as $rowKet) {
+				if ($rowKet['kodekegiatan'] != '' && isset($optNmKeg[$rowKet['kodekegiatan']])) {
+					$arrNamaKet[$rowKet['kodekegiatan']] = $optNmKeg[$rowKet['kodekegiatan']];
+				}
+			}
+		}
+		if (!empty($arrNamaKet)) {
+			$ketKegiatan = implode(', ', $arrNamaKet) . ', ';
+		}
+		$ketAkhir = (trim($dataH[0]['noinvoicesupplier']) != '') ? ', ' . trim($dataH[0]['noinvoicesupplier']) : '';
+	}
 	$sklsup = "select * from " . $dbname . ".log_5klsupplier";
 	$rklsup = fetchData($sklsup);
 	foreach ($rklsup as $key => $value) {
@@ -328,7 +377,7 @@ try {
 				$nmAkun = makeOption($dbname, "keu_5akun", "noakun,namaakun", "noakun='" . $row['noakun'] . "'");
 				$namaAkun = $nmAkun[$row['noakun']];
 				// $ketDef='Beban Biaya  '.$namaAkun.', tagihan  jenis '.$rKode[0]['namajenis'].' a/n: '.$optSupp[$dataH[0]['kodesupplier']].',noinvoice supplier :'.$dataH[0]['noinvoicesupplier'].',No Faktur Pajak :'.$dataH[0]['nofp'];
-				$ketDef = $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya;
+				$ketDef = $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir;
 				if (substr($row['noakun'], 0, 4) == '2130') {
 					//$ketDef='Pengakuan '.$namaAkun.' a/n : '.$optSupp[$dataH[0]['kodesupplier']].',noinvoice supplier :'.$dataH[0]['noinvoicesupplier'].',No Faktur Pajak :'.$dataH[0]['nofp'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
 					//$dataH[0]['nilaiinvoice']=$dataH[0]['nilaiinvoice']+$row['nilai'];
@@ -341,7 +390,7 @@ try {
 				// if($row['noakun']=='1170111'){
 				if ($row['noakun'] == '1160101') {
 					// $ketDef='Biaya '.$namaAkun.' a/n : '.$optSupp[$dataH[0]['kodesupplier']].',noinvoice supplier :'.$dataH[0]['noinvoicesupplier'].',No Faktur Pajak :'.$dataH[0]['nofp'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
-					$ketDef = $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya;
+					$ketDef = $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir;
 				}
 
 				//substr($row['noakun'],0,5)=='11803'
@@ -385,7 +434,7 @@ try {
 				'tanggal' => $dataH[0]['tanggalinvoice'],
 				'nourut' => $noUrut,
 				'noakun' => $akunKredit,
-				'keterangan' => $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya,
+				'keterangan' => $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir,
 				'jumlah' => ($dataH[0]['nilaiinvoice'] * $dataH[0]['kurs']) * (-1),
 				'matauang' => 'IDR',
 				'kurs' => '1',
@@ -783,8 +832,8 @@ try {
 			// GRIR 2021
 			// $ketGRIR='GRIR a/n : '.$optSupp[$dataH[0]['kodesupplier']].', No PO :'.$dataH[0]['nopo'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
 			// $ketbalikum='Balik UM a/n : '.$optSupp[$dataH[0]['kodesupplier']].', No PO :'.$dataH[0]['nopo'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
-			$ketGRIR = 'GRIR a/n: ' . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', Trx: ' . $trxnya;
-			$ketbalikum = 'Balik UM a/n: ' . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', Trx: ' . $trxnya;
+			$ketGRIR = 'GRIR a/n: ' . $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . $ketAkhir;
+			$ketbalikum = 'Balik UM a/n: ' . $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . $ketAkhir;
 			if ((($dataH[0]['tipeinvoice'] == 'p' || $dataH[0]['tipeinvoice'] == 'pon' || $dataH[0]['tipeinvoice'] == 'pocbd') and ($nilaidpp >= 0)) or ($dataH[0]['tipeinvoice'] == 'rtg' || $dataH[0]['tipeinvoice'] == 'rtn') or ($dataH[0]['tipeinvoice'] == 'ffbe')) {
 
 
@@ -1244,8 +1293,8 @@ try {
 					if ($row['noakun'] == '1160101') { //noakun ppn
 						// $ketDef='Biaya '.$namaAkun.' a/n : '.$optSupp[$dataH[0]['kodesupplier']].',noinvoice supplier :'.$dataH[0]['noinvoicesupplier'].',No Faktur Pajak :'.$dataH[0]['nofp'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
 						// $ketDefGRIR='GRIR '.$namaAkun.' a/n : '.$optSupp[$dataH[0]['kodesupplier']].',noinvoice supplier :'.$dataH[0]['noinvoicesupplier'].',No Faktur Pajak :'.$dataH[0]['nofp'].', Jenis Tagihan :'.$rKode[0]['namajenis'];
-						$ketDef = $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya;
-						$ketDefGRIR = 'GRIR a/n: ' . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya;
+						$ketDef = $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir;
+						$ketDefGRIR = 'GRIR a/n: ' . $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir;
 						$totRpppn += ($row['nilai'] * $dataH[0]['kurs']);
 					}
 					if ($noUrut != 1) {
@@ -1358,7 +1407,7 @@ try {
 						'tanggal' => $dataH[0]['tanggalinvoice'],
 						'nourut' => $noUrut,
 						'noakun' => $row,
-						'keterangan' => $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya,
+						'keterangan' => $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/Dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir,
 						'jumlah' => $nildt,
 						'matauang' => 'IDR',
 						'kurs' => '1',
@@ -1425,7 +1474,7 @@ try {
 					'tanggal' => $dataH[0]['tanggalinvoice'],
 					'nourut' => $noUrut,
 					'noakun' => $akunKredit,
-					'keterangan' => $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya,
+					'keterangan' => $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir,
 					'jumlah' => ($totRpppn) * (-1),
 					'matauang' => 'IDR',
 					'kurs' => '1',
@@ -1456,7 +1505,7 @@ try {
 					'tanggal' => $dataH[0]['tanggalinvoice'],
 					'nourut' => $noUrut,
 					'noakun' => $akunKredit,
-					'keterangan' => $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . ', Trx: ' . $trxnya,
+					'keterangan' => $ketKegiatan . $optSupp[$dataH[0]['kodesupplier']] . ', PO/SO/dok: ' . $dataH[0]['nopo'] . ', FP: ' . $dataH[0]['nofp'] . $ketAkhir,
 					'jumlah' => ($totPPh) * (-1),
 					'matauang' => 'IDR',
 					'kurs' => '1',

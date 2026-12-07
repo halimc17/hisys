@@ -2676,9 +2676,19 @@ function prosesnodok(tipeinvoice, nodokdt, maxrow, dtsisadppum, dtsisappnum) {
   // alert(param);
   strparam = "";
   countcheck = 0;
+  countsudahinvoice = 0;
+  arrnoinvoice = [];
   for (i = 1; i <= maxrow; i++) {
     checklist = document.getElementById("checkboxdt" + i);
     // alertify.alert("Informasi",checklist);
+    // Baris yang sudah dibuat invoice: checkbox disabled, no invoice tampil di kolom Aksi
+    if (checklist.disabled == true) {
+      countsudahinvoice++;
+      noinvoiceada = trim(checklist.parentNode.textContent);
+      if (noinvoiceada != "" && arrnoinvoice.indexOf(noinvoiceada) < 0) {
+        arrnoinvoice.push(noinvoiceada);
+      }
+    }
     if (checklist.checked == true) {
       countcheck++;
       // strparam += '&noaruskas['+i+']='+trim(document.getElementById('noaruskas'+i).innerHTML);
@@ -2768,7 +2778,18 @@ function prosesnodok(tipeinvoice, nodokdt, maxrow, dtsisadppum, dtsisappnum) {
   }
 
   if (countcheck < 1) {
-    alertify.alert("Informasi", "Tidak ada transaksi detail yang dicheck");
+    if (maxrow > 0 && countsudahinvoice == maxrow) {
+      alertify.alert(
+        "Informasi",
+        "Semua transaksi pada dokumen ini sudah dibuat invoice" +
+          (arrnoinvoice.length > 0
+            ? " (No. Invoice: " + arrnoinvoice.join(", ") + ")"
+            : "") +
+          ". Tidak ada transaksi yang bisa diproses lagi."
+      );
+    } else {
+      alertify.alert("Informasi", "Tidak ada transaksi detail yang dicheck");
+    }
     return;
   }
 

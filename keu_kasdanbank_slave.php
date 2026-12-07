@@ -3675,6 +3675,8 @@ switch ($method) {
 		$pt = makeOption($dbname, 'organisasi', 'kodeorganisasi,induk', "kodeorganisasi='" . $param['kodeorght'] . "'");
 		$str = "select * from " . $dbname . ".keu_tagihanht where 1=1 " . $where . " and kodeorg='" . $pt[$param['kodeorght']] . "' order by noinvoice desc";
 		$res = fetchdata($str);
+		$arrnoinvoice = array();
+		$nodokinv = array();
 		foreach ($res as $bar) {
 			$arrnoinvoice[$bar['noinvoice']] = $bar['noinvoice'];
 			$tanggalinv[$bar['noinvoice']] = $bar['tanggal'];
@@ -3703,6 +3705,13 @@ switch ($method) {
 			$tipearuskasht[$bar['noinvoice']] = $bar['tipearuskasht'];
 			$jatuhtempo[$bar['noinvoice']] = $bar['jatuhtempo'];
 			// $nilaidppinv[$bar['noinvoice']]=$bar['nilaiinvoice'];
+		}
+
+		# Tidak ada invoice yang cocok: hentikan di sini agar implode() tidak menerima null
+		# dan tidak tertarik detail keu_tagihandt yang noinvoice-nya kosong
+		if (empty($arrnoinvoice)) {
+			echo "<tr class=rowcontent><td colspan=25 align=center>Data tidak ditemukan</td></tr>";
+			break;
 		}
 
 		// if($_SESSION['standard']['username']=='tim.owl3'){
