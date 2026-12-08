@@ -1687,7 +1687,7 @@ switch ($method) {
 					## CREATE NEW NO RFQ
 					$expno = explode('/',$val['nomor']);
 					$myno = "/".$expno[2]."/".$expno[3]."/".$expno[4];
-					$strx="select nomor from ".$dbname.".log_perintaanhargaht where nomor like '%".$myno."%' order by nomor desc limit 0,1";
+					$strx="select nomor from ".$dbname.".log_perintaanhargaht where nomor like '%".$myno."%' order by cast(substring_index(nomor,'/',1) as unsigned) desc limit 0,1";
 					$resx=fetchdata($strx);
 					$dt=explode("/",$resx[0]['nomor']);
 					$newnorfq = addZero(($dt[0]+1),3)."/".$expno[1]."".$myno;

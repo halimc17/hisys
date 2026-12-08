@@ -2266,7 +2266,7 @@ switch ($method)
 			$bln = date('m');
             $thn = date('Y');
             $no="/".date('Y')."/RFQ/".$unodph;
-            $ql="select `nomor` from ".$dbname.".`log_perintaanhargaht` where nomor like '%".$no."%' order by `nomor` desc limit 0,1";
+            $ql="select `nomor` from ".$dbname.".`log_perintaanhargaht` where nomor like '%".$no."%' order by cast(substring_index(nomor,'/',1) as unsigned) desc limit 0,1";
 
             $qr=$owlPDO->query($ql) or die(print " Gagal: ".PDOException::getMessage());
 			$qr->setFetchMode(PDO::FETCH_ASSOC);

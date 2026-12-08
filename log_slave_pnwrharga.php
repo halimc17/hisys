@@ -1552,7 +1552,7 @@ if ($xmethod != '') {
 				$bln = date('m');
 				$thn = date('Y');
 				$no = "/" . date('Y') . "/DPH/" . $unodph;
-				$ql = "select `nomor` from " . $dbname . ".`log_perintaanhargaht` where nomor like '%" . $no . "%' order by `nomor` desc limit 0,1";
+				$ql = "select `nomor` from " . $dbname . ".`log_perintaanhargaht` where nomor like '%" . $no . "%' order by cast(substring_index(nomor,'/',1) as unsigned) desc limit 0,1";
 
 				$qr = $owlPDO->query($ql) or die(print " Gagal: " . PDOException::getMessage());
 				$qr->setFetchMode(PDO::FETCH_ASSOC);
@@ -3057,7 +3057,7 @@ if ($xmethod != '') {
 
 		case 'deleted':
 			## HAPUS RFQ: hanya milik sendiri, belum diajukan, belum masuk RPH/persetujuan ##
-			$hdrDel = fetchdata("select flag,purchaser,tolakrph from " . $dbname . ".log_perintaanhargaht where nomor='" . $no_permintaan . "'");
+			$hdrDel = fetchdata("select flag,purchaser,tolakrph,statusverifikasi from " . $dbname . ".log_perintaanhargaht where nomor='" . $no_permintaan . "'");
 			if (count($hdrDel) == 0) {
 				exit("Gagal : Data RFQ tidak ditemukan atau sudah dihapus");
 			}
@@ -3070,6 +3070,9 @@ if ($xmethod != '') {
 				}
 				if ($h['tolakrph'] == '1') {
 					exit("Gagal : RFQ ditolak verifikator dan tidak dapat dihapus");
+				}
+				if ($h['statusverifikasi'] == '1') {
+					exit("Gagal : RFQ sudah diverifikasi dan tidak dapat dihapus");
 				}
 			}
 			$sudahRph = fetchdata("select norph from " . $dbname . ".log_permintaanhargadt where nomor='" . $no_permintaan . "' and norph<>'' limit 1");
@@ -3350,6 +3353,17 @@ if ($xmethod != '') {
 
 		case 'deletedsup':
 			$_SESSION['bgimage'] = array();
+			if (empty($_POST['no_permintaan']) or empty($_POST['nourut'])) {
+				exit("Gagal : No. RFQ atau supplier kosong");
+			}
+			$cekVerif = fetchdata("select 1 from " . $dbname . ".log_perintaanhargaht where nomor='" . pnwrEsc($_POST['no_permintaan']) . "' and statusverifikasi='1' limit 1");
+			if (count($cekVerif) > 0) {
+				exit("Gagal : RFQ sudah diverifikasi, supplier tidak dapat dihapus");
+			}
+			$cekApp = fetchdata("select 1 from " . $dbname . ".approval where notransaksi='" . pnwrEsc($_POST['no_permintaan']) . "' limit 1");
+			if (count($cekApp) > 0) {
+				exit("Gagal : RFQ sudah memiliki proses persetujuan, supplier tidak dapat dihapus");
+			}
 			$str = "select * from " . $dbname . ".log_perintaanhargaht where nomor='" . $_POST['no_permintaan'] . "'";
 			$res = fetchData($str);
 			if (count($res) <= 1) {

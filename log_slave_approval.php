@@ -15442,7 +15442,7 @@ switch ($method) {
                                     // $nodph = $optNoDph[$val['nodph']];
                                     $expno = explode('/', $val4['nomor']);
                                     $myno = "/" . $expno[2] . "/" . $expno[3] . "/" . $expno[4];
-                                    $str2 = "select nomor from " . $dbname . ".log_perintaanhargaht where nomor like '%" . $myno . "%' order by nomor desc limit 0,1";
+                                    $str2 = "select nomor from " . $dbname . ".log_perintaanhargaht where nomor like '%" . $myno . "%' order by cast(substring_index(nomor,'/',1) as unsigned) desc limit 0,1";
                                     $res2 = $owlPDO->query($str2) or die(print " Gagal: " . PDOException::getMessage());
                                     $res2->setFetchMode(PDO::FETCH_ASSOC);
                                     $bar2 = $res2->fetch();

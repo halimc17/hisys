@@ -347,7 +347,7 @@ include_once('lib/zLib.php');
             $bln = date('m');
             $thn = date('Y');
             $no="/".date('Y')."/DPH/".$unodph;
-            $ql="select `nomor` from ".$dbname.".`log_perintaanhargaht` where nomor like '%".$no."%' order by `nomor` desc limit 0,1";
+            $ql="select `nomor` from ".$dbname.".`log_perintaanhargaht` where nomor like '%".$no."%' order by cast(substring_index(nomor,'/',1) as unsigned) desc limit 0,1";
 
             $qr=$owlPDO->query($ql) or die(print " Gagal: ".PDOException::getMessage());
 			$qr->setFetchMode(PDO::FETCH_ASSOC);
@@ -413,6 +413,17 @@ include_once('lib/zLib.php');
 							
 									
     case 'deleted':
+        if(empty($_POST['no_permintaan']) or empty($_POST['nourut'])){
+            exit("Gagal : No. RFQ atau supplier kosong");
+        }
+        $cekVerif=fetchData("select 1 from ".$dbname.".log_perintaanhargaht where nomor='".addslashes($_POST['no_permintaan'])."' and statusverifikasi='1' limit 1");
+        if(count($cekVerif)>0){
+            exit("Gagal : RFQ sudah diverifikasi, supplier tidak dapat dihapus");
+        }
+        $cekApp=fetchData("select 1 from ".$dbname.".approval where notransaksi='".addslashes($_POST['no_permintaan'])."' limit 1");
+        if(count($cekApp)>0){
+            exit("Gagal : RFQ sudah memiliki proses persetujuan, supplier tidak dapat dihapus");
+        }
         $strx="delete from ".$dbname.".log_perintaanhargaht where nomor='".$_POST['no_permintaan']."' and nourut='".$_POST['nourut']."'";
 		try{
 			$owlPDO->exec($strx);

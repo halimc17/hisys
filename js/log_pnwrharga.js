@@ -2129,6 +2129,7 @@ function addSupplierPlus(notr, nour) {
 }
 
 function delPer1(no_per, nourut) {
+  if (no_per == "" || nourut == "") { alert("No. RFQ atau supplier kosong"); return; }
   pg = document.getElementById("pages");
   pg = pg.options[pg.selectedIndex].value;
   paged = parseFloat(pg) - 1;
@@ -2314,6 +2315,7 @@ function lanjutAddx() {
 }
 
 function delPer(no_per, nourut) {
+  if (no_per == "" || nourut == "") { alert("No. RFQ atau supplier kosong"); return; }
   param = "no_permintaan=" + no_per + "&nourut=" + nourut;
   param += "&method=deletedsup";
   tujuan = "log_slave_pnwrharga.php";
