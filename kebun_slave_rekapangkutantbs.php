@@ -5,6 +5,9 @@ require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 
+// ini_set('display_errors',1);
+// error_reporting(1);
+
 if (count($_POST) > 0) {
 	$param = $_POST;
 } else {
@@ -756,6 +759,22 @@ switch ($method) {
 		//exit("error".$str);
 		$res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
 		$res->setFetchMode(PDO::FETCH_ASSOC);
+		$isNotPPP = (!isset($kodept[$kodeorg]) || $kodept[$kodeorg] != 'PPP');
+		$listPks = array();
+		if ($isNotPPP) {
+			$sqlPks = "SELECT kodeorganisasi, namaorganisasi FROM " . $dbname . ".organisasi where tipe='PABRIK' and namaorganisasi not like '%BULKING%'";
+			$resPks = fetchdata($sqlPks);
+			foreach ($resPks as $rPks) {
+				$listPks[$rPks['kodeorganisasi']] = $rPks['kodeorganisasi'] . " - " . $rPks['namaorganisasi'];
+			}
+			$sqlPksCust = "select distinct b.kodecustomer, b.namacustomer from " . $dbname . ".pmn_4komoditi a left join " . $dbname . ".pmn_4customer b ON a.kodecustomer=b.kodecustomer where a.kodebarang='40000003' and b.kodecustomer is not null and a.kodecustomer not in ('BPJ','KBP','KSP','SDK','SNIP')";
+			$nPksCust = $owlPDO->query($sqlPksCust) or die(print " Gagal: " . PDOException::getMessage());
+			$nPksCust->setFetchMode(PDO::FETCH_ASSOC);
+			while ($dPks = $nPksCust->fetch()) {
+				$listPks[$dPks['kodecustomer']] = $dPks['namacustomer'];
+			}
+		}
+
 		$no = '';
 		$tab = "";
 		$nourutspb = 0;
@@ -927,7 +946,26 @@ switch ($method) {
 				<td nowrap valign=top hidden><input type=text class=myinputtext disabled id=blok_" . $no . " style=\"width:70px;\" value='" . $bar['blok'] . "'></td>
 				<td valign=top>" . getIndukBlok($bar['blok']) . "</td>
 				<td valign=top align=center style=\"width:35px;\"><input class=myinputtextnumber id=thntnm_" . $no . " disabled  style=\"width:40px;\" value='" . ($bar['tahuntanamspbht'] != $bar['tahuntanamwb'] ? $bar['tahuntanamwb'] : $bar['tahuntanamspbht']) . "'></td>
-				<td valign=top><input class=myinputtext id=pkstujuan_" . $no . " disabled  style=\"width:40px;\" value='" . $bar['penerimatbs'] . "'></td>
+				";
+				if ($isNotPPP) {
+					$tab .= "<td valign=top><select id=pkstujuan_" . $no . " onchange=\"if(document.getElementById('tujuan_" . $no . "').value!=''){getharga('" . $no . "','','" . $bar['nospb'] . "');}\" style=\"width:90px;\">";
+					$tab .= "<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>";
+					$pksFound = false;
+					foreach ($listPks as $kPks => $vPks) {
+						$selPks = ($kPks == $bar['penerimatbs']) ? "selected" : "";
+						if ($selPks != "") {
+							$pksFound = true;
+						}
+						$tab .= "<option value='" . $kPks . "' " . $selPks . ">" . $vPks . "</option>";
+					}
+					if ($bar['penerimatbs'] != '' && !$pksFound) {
+						$tab .= "<option value='" . $bar['penerimatbs'] . "' selected>" . $bar['penerimatbs'] . "</option>";
+					}
+					$tab .= "</select></td>";
+				} else {
+					$tab .= "<td valign=top><input class=myinputtext id=pkstujuan_" . $no . " disabled style=\"width:40px;\" value='" . $bar['penerimatbs'] . "'></td>";
+				}
+				$tab .= "
 				
 				<td valign=top>
 					<select style=\"width:70px;\" onchange=getharga('" . $no . "','','" . $bar['nospb'] . "'); id=jnskend_" . $no . ">" . $optjns . "</select>
@@ -1148,7 +1186,30 @@ switch ($method) {
 					
 				</tr>
 				
-		</table>
+		</table>";
+		if (!isset($kodept[$kodeorg]) || $kodept[$kodeorg] != 'PPP') {
+			echo "
+		<div style='margin:5px 0;'>
+			<label><b>Edit Serentak PKS Tujuan:</b></label>
+			<select id='pkstujuan_all' style='width:180px;'>
+				<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>";
+			$sqlPksAll = "SELECT kodeorganisasi, namaorganisasi FROM " . $dbname . ".organisasi where tipe='PABRIK' and namaorganisasi not like '%BULKING%'";
+			$resPksAll = fetchdata($sqlPksAll);
+			foreach ($resPksAll as $rPksAll) {
+				echo "<option value='" . $rPksAll['kodeorganisasi'] . "'>" . $rPksAll['kodeorganisasi'] . " - " . $rPksAll['namaorganisasi'] . "</option>";
+			}
+			$sqlPksCustAll = "select distinct b.kodecustomer, b.namacustomer from " . $dbname . ".pmn_4komoditi a left join " . $dbname . ".pmn_4customer b ON a.kodecustomer=b.kodecustomer where a.kodebarang='40000003' and b.kodecustomer is not null and a.kodecustomer not in ('BPJ','KBP','KSP','SDK','SNIP')";
+			$nPksCustAll = $owlPDO->query($sqlPksCustAll) or die(print " Gagal: " . PDOException::getMessage());
+			$nPksCustAll->setFetchMode(PDO::FETCH_ASSOC);
+			while ($dPksAll = $nPksCustAll->fetch()) {
+				echo "<option value='" . $dPksAll['kodecustomer'] . "'>" . $dPksAll['namacustomer'] . "</option>";
+			}
+			echo "
+			</select>
+			<button type='button' class='mybutton' onclick='setAllPksTujuan()'>Terapkan ke Semua</button>
+		</div>";
+		}
+		echo "
 		<div class=table-scroll>
         <table border=0 cellpadding=1 cellspacing=1 class=sortable>
         <thead><tr class=rowheader>

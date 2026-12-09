@@ -2551,3 +2551,51 @@ function previewexcelall(
   tujuan = "kebun_slave_rekapangkutantbs.php";
   printnopopup(tujuan + "?" + param);
 }
+
+function setAllPksTujuan() {
+  var pksAll = document.getElementById("pkstujuan_all");
+  if (!pksAll || pksAll.value == "") {
+    alertify.alert("Pilih PKS Tujuan terlebih dahulu");
+    return;
+  }
+  var val = pksAll.value;
+  var queue = [];
+  var i = 1;
+  while (true) {
+    var el = document.getElementById("pkstujuan_" + i);
+    if (!el) {
+      break;
+    }
+    var optExists = false;
+    for (var j = 0; j < el.options.length; j++) {
+      if (el.options[j].value == val) {
+        optExists = true;
+        break;
+      }
+    }
+    if (optExists) {
+      el.value = val;
+      var tujuanEl = document.getElementById("tujuan_" + i);
+      var spbEl = document.getElementById("nospb_" + i);
+      if (tujuanEl && tujuanEl.value != "" && spbEl) {
+        queue.push({ no: i, nospb: spbEl.innerText.trim() });
+      }
+    }
+    i++;
+  }
+  function processNext() {
+    if (queue.length === 0) {
+      return;
+    }
+    if (typeof con !== "undefined" && con && con.readyState !== 0 && con.readyState !== 4) {
+      setTimeout(processNext, 100);
+      return;
+    }
+    var item = queue.shift();
+    getharga(item.no, "", item.nospb);
+    if (queue.length > 0) {
+      setTimeout(processNext, 100);
+    }
+  }
+  processNext();
+}
