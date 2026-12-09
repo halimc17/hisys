@@ -968,11 +968,14 @@ foreach ($dataTM as $r) {
 
 }
 
-$gtKgBuahBln = ($gt['jjg_bln'] > 0) ? ($gt['panen'] / $gt['jjg_bln']) : 0;
-$gtKgBuahSD  = ($gt['jjg_sd']  > 0) ? ($gt['panen_sd'] / $gt['jjg_sd']) : 0;
+// FIX ticket: rumus GT sesuai lampiran Excel
+// Rp/Kg GT = Biaya Panen GT ÷ Netto GT ; Kg/Buah GT = Netto GT ÷ JJG GT
+// (sebelumnya salah: Rp/Kg dibagi JJG, Kg/Buah dibilang biaya — hasil 2 kolom identik & absurd)
+$gtRpkg      = ($gt['nbi'] > 0) ? ($gt['panen']    / $gt['nbi']) : 0;
+$gtRpkgSD    = ($gt['nsd'] > 0) ? ($gt['panen_sd']  / $gt['nsd']) : 0;
 
-$gtRpkg   = ($gt['jjg_bln'] > 0) ? ($gt['panen'] / $gt['jjg_bln']) : 0;
-$gtRpkgSD = ($gt['jjg_sd']  > 0) ? ($gt['panen_sd'] / $gt['jjg_sd']) : 0;
+$gtKgBuahBln = ($gt['jjg_bln'] > 0) ? ($gt['nbi'] / $gt['jjg_bln']) : 0;
+$gtKgBuahSD  = ($gt['jjg_sd']  > 0) ? ($gt['nsd'] / $gt['jjg_sd'])  : 0;
 
 
 //GrandTotal
