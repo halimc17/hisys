@@ -136,26 +136,50 @@ function buildTableRow($label, $values, $class = 'rowcontent', $colspan = 1) {
  * Format row HTML dengan unit dan style khusus
  * Untuk: Hektar, Ton, Rp, dll
  */
+/**
+ * Format nilai kolom sesuai unit (HANYA utk menu ini, fungsi lokal slave)
+ * - Persen (string berakhiran '%') -> 2 digit di belakang koma
+ * - Hektar/Ton/Ton-Ha -> 2 digit di belakang koma
+ * - Rupiah (Rp / kosong utk sub-baris Material-Upah-Transport) -> dibulatkan tanpa koma
+ * - Semua angka diberi pemisah ribuan titik, desimal koma
+ */
+function formatNilaiKolom($value, $unit) {
+    if (is_null($value)) {
+        return '-';
+    }
+    if (is_string($value)) {
+        if (substr($value, -1) === '%') {
+            return number_format((float)substr($value, 0, -1), 2, ',', '.').'%';
+        }
+        return $value;
+    }
+    $v = floatval($value);
+    if ($unit === 'Hektar' || $unit === 'Ton' || $unit === 'Ton/Ha') {
+        return number_format($v, 2, ',', '.');
+    }
+    return number_format($v, 0, ',', '.');
+}
+
 function buildTableRowWithUnit($label, $unit, $values, $class = 'rowcontent', $style = '') {
     $styleAttr = !empty($style) ? " style=\"{$style}\"" : '';
     $html = "<tr class=\"{$class}\"{$styleAttr}>";
     $html .= "<td>".htmlspecialchars($label)."</td>";
     $html .= "<td align=\"center\">".htmlspecialchars($unit)."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['aktual_bulan_ini'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rat_bulan_ini'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rab_bulan_ini'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['persen_bulan_ini'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['aktual_bulan_lalu'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rat_bulan_lalu'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rab_bulan_lalu'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['persen_bulan_lalu'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['aktual_bulan_sdbi'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rat_bulan_sdbi'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['rab_bulan_sdbi'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['persen_bulan_sdbi'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['sdbi_tahun_lalu'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['anggaran_tahun_ini'])."</td>";
-    $html .= "<td align=\"right\">".htmlspecialchars($values['persen'])."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['aktual_bulan_ini'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rat_bulan_ini'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rab_bulan_ini'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['persen_bulan_ini'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['aktual_bulan_lalu'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rat_bulan_lalu'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rab_bulan_lalu'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['persen_bulan_lalu'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['aktual_bulan_sdbi'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rat_bulan_sdbi'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['rab_bulan_sdbi'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['persen_bulan_sdbi'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['sdbi_tahun_lalu'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['anggaran_tahun_ini'], $unit)."</td>";
+    $html .= "<td align=\"right\">".formatNilaiKolom($values['persen'], $unit)."</td>";
     
     // foreach ($values as $value) {
     //     $html .= "<td align=\"right\">";
@@ -1597,7 +1621,7 @@ if ($proses == 'excel') {
     $border = 1;
     $bgHeader = "bgcolor=\"#DEDEDE\" align=\"center\"";
 } else {
-    $stream = "<table class=\"sortable\" cellspacing=\"1\">";
+    $stream = "<table class=\"sortable\" cellspacing=\"1\" style=\"width:100%;\">";
 }
 
 $tabelHtml = "";
@@ -1637,7 +1661,7 @@ $headerTabel = "<thead>
                     </tr>   
                 </thead>";
 
-$tabelHtml .= "<table cellspacing=\"3\" cellpadding=\"5\" border=\"".$border."\" class=\"sortable\">";
+$tabelHtml .= "<table cellspacing=\"3\" cellpadding=\"5\" border=\"".$border."\" class=\"sortable\" style=\"width:100%;\">";
 $tabelHtml .= $headerTabel;
 $tabelHtml .= "<tbody>";
 

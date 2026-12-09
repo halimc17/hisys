@@ -166,7 +166,7 @@ echo"<div id=tombolexport style=display:none;>
 		</td>
 	</table>
 	</div>";
-echo"<div id='printContainer2' class='table-scroll' style='overflow:auto;height:73vh;'></div>";
+echo"<div id='printContainer2' style='overflow:auto;width:100%;height:calc(100vh - 120px);'></div>";
 echo"<div id='chartContainer' style='width:100%; height:400px; display:none; margin-bottom:20px; background-color: #fff;'>
     <canvas id='prodChart'></canvas>
 </div>";
