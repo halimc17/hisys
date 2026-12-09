@@ -199,7 +199,7 @@ switch($proses) {
 				
 					$density 	=$rSh['berat_jenis'];
 					@$volTangki	=$vtotal*$density;
-					$volTangkiAll=number_format($volTangki,3);
+					$volTangkiAll=number_format($volTangki*1000);
 						
 					if($volTangkiAll<0){
 						$volTangkiAll=0;

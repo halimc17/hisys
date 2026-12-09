@@ -478,7 +478,7 @@ switch($method){
         $bar=$res->fetch();
             $tgltrkhirprod=$bar['tanggal'];
         $tglKmrn = $tgltrkhirprod;//kemarin itu = tanggal terakhir produksi dari tgl yg dipilih 
-        // $tglKmrn = tglkemarin($tanggal);//tglkemarin ambil dari tgl dipilih bukan dari terakhir yg ada di produksi bermasalah kalau mau edit tgl backdate
+        $tglKmrn = tglkemarin($tanggal);//tglkemarin ambil dari tgl dipilih bukan dari terakhir yg ada di produksi bermasalah kalau mau edit tgl backdate
         #stock  kemarin
         $str="select sum(kuantitas) as stok from ".$dbname.".pabrik_masukkeluartangki "
             . " where tanggal='".$tglKmrn."' and kodeorg='".$kodeorg."' "
@@ -544,7 +544,7 @@ switch($method){
         $bar=$res->fetch();
             $tgltrkhirprod=$bar['tanggal'];
         $tglKmrn = $tgltrkhirprod;//kemarin itu = tanggal terakhir produksi dari tgl yg dipilih
-        // $tglKmrn = tglkemarin($tanggal);//tglkemarin ambil dari tgl dipilih bukan dari terakhir yg ada di produksi bermasalah kalau mau edit tgl backdate
+        $tglKmrn = tglkemarin($tanggal);//tglkemarin ambil dari tgl dipilih bukan dari terakhir yg ada di produksi bermasalah kalau mau edit tgl backdate
     	#sounding  hr ini
         $str="select sum(kernelquantity) as stok from ".$dbname.".pabrik_masukkeluartangki "
             . " where tanggal='".$tanggal."' "
