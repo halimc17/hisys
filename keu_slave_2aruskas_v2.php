@@ -232,7 +232,7 @@ foreach($listurut as $urut){
 
 $border = ($tipe=='excel') ? 1 : 0;
 $stream = "<style>
-    .aruskasV2{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:760px}
+    .aruskasV2{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:760px;width:100%}
     .aruskasV2 td{border:1px solid #c8c8c8;padding:3px 5px;height:18px}
     .aruskasV2 .center{text-align:center;font-weight:bold}
     .aruskasV2 .section{font-weight:bold}
