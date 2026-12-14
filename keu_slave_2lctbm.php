@@ -175,7 +175,7 @@ ksort($tbmRows);
 
 $border = ($tipe=='excel') ? 1 : 0;
 $stream = "<style>
-    .lcTbm{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:760px}
+    .lcTbm{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:760px;width:100%}
     .lcTbm td{border:1px solid #222;padding:4px;height:22px}
     .lcTbm .center{text-align:center;font-weight:bold}
     .lcTbm .head{font-weight:bold;text-align:center;vertical-align:middle}
