@@ -164,21 +164,21 @@ if(!empty($akunList)){
         from (
             select d.noakun, d.tanggal, d.jumlah,
                 case
-                    when d.kodesupplier is not null and d.kodesupplier<>'' and cast(d.kodesupplier as unsigned)<>0 then 'SUPPLIER'
-                    when d.nik is not null and d.nik<>'' and cast(d.nik as unsigned)<>0 then 'KARYAWAN'
-                    when d.kodecustomer is not null and d.kodecustomer<>'' and cast(d.kodecustomer as unsigned)<>0 then 'CUSTOMER'
+                    when d.kodesupplier is not null and d.kodesupplier<>'' then 'SUPPLIER'
+                    when d.nik is not null and d.nik<>'' then 'KARYAWAN'
+                    when d.kodecustomer is not null and d.kodecustomer<>'' then 'CUSTOMER'
                     else 'LAINNYA'
                 end as tipepihak,
                 case
-                    when d.kodesupplier is not null and d.kodesupplier<>'' and cast(d.kodesupplier as unsigned)<>0 then d.kodesupplier
-                    when d.nik is not null and d.nik<>'' and cast(d.nik as unsigned)<>0 then d.nik
-                    when d.kodecustomer is not null and d.kodecustomer<>'' and cast(d.kodecustomer as unsigned)<>0 then d.kodecustomer
+                    when d.kodesupplier is not null and d.kodesupplier<>'' then d.kodesupplier
+                    when d.nik is not null and d.nik<>'' then d.nik
+                    when d.kodecustomer is not null and d.kodecustomer<>'' then d.kodecustomer
                     else ''
                 end as kodepihak,
                 case
-                    when d.kodesupplier is not null and d.kodesupplier<>'' and cast(d.kodesupplier as unsigned)<>0 then coalesce(nullif(trim(s.namasupplier),''), d.kodesupplier)
-                    when d.nik is not null and d.nik<>'' and cast(d.nik as unsigned)<>0 then coalesce(nullif(trim(k.namakaryawan),''), d.nik)
-                    when d.kodecustomer is not null and d.kodecustomer<>'' and cast(d.kodecustomer as unsigned)<>0 then coalesce(nullif(trim(c.namacustomer),''), d.kodecustomer)
+                    when d.kodesupplier is not null and d.kodesupplier<>'' then coalesce(nullif(trim(s.namasupplier),''), d.kodesupplier)
+                    when d.nik is not null and d.nik<>'' then coalesce(nullif(trim(k.namakaryawan),''), d.nik)
+                    when d.kodecustomer is not null and d.kodecustomer<>'' then coalesce(nullif(trim(c.namacustomer),''), d.kodecustomer)
                     else 'Tanpa Pihak'
                 end as namapihak
             from ".$dbname.".keu_jurnaldt d

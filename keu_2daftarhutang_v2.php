@@ -52,7 +52,7 @@ echo"<fieldset style=float:left>
     </fieldset>";
 CLOSE_BOX();
 OPEN_BOX('','');
-echo"<div id=container style='width:100%;height:350px;overflow:auto;'></div>";
+echo"<div id=container style='width:100%;height:calc(100vh - 120px);overflow:auto;'></div>";
 CLOSE_BOX();
 close_body();
 ?>
