@@ -168,6 +168,15 @@ try {
     ";
     $stmt_upsert_bln = $owlPDO->prepare($sql_upsert_bln);
 
+    // Perbarui masa berlaku (sampai) baris bulanan yang sudah ada.
+    // Upsert di atas tidak mengubah 'sampai', sehingga baris lama tetap memakai masa berlaku lama.
+    $sql_upd_sampai_bln = "
+        UPDATE ".$dbname.".sdm_cutibulananht 
+        SET sampai = ? 
+        WHERE kodeorg = ? AND karyawanid = ? AND periodecuti = ? AND dari = ? AND sampai <> ?
+    ";
+    $stmt_upd_sampai_bln = $owlPDO->prepare($sql_upd_sampai_bln);
+
 
     // =========================================================================
     // 4. PROSES KARYAWAN (SINGLE LOOP)
@@ -266,6 +275,7 @@ try {
                     $hakcuti_per_bln = round($data_cuti['hakcuti'] / 12, 2);
                     if ($i == 12) $hakcuti_per_bln = $data_cuti['hakcuti'] - (round($data_cuti['hakcuti'] / 12, 2) * 11);
 
+                    $stmt_upd_sampai_bln->execute([$sampai_bln, $unit, $id, $tahunsekarang, $dari_bln, $sampai_bln]);
                     $stmt_upsert_bln->execute([$unit, $id, $tahunsekarang, $dari_bln, $sampai_bln, $hakcuti_per_bln, $hakcuti_per_bln]);
                 }
             } 
@@ -298,6 +308,7 @@ try {
                         $sampai_bln = hitungMasaBerlaku($dari_bln, $data_cuti['masaberlaku']);
                         $hakcuti_per_bln = round($data_cuti['hakcuti'] / 12, 2);
 
+                        $stmt_upd_sampai_bln->execute([$sampai_bln, $unit, $id, $tahunsekarang, $dari_bln, $sampai_bln]);
                         $stmt_upsert_bln->execute([$unit, $id, $tahunsekarang, $dari_bln, $sampai_bln, $hakcuti_per_bln, $hakcuti_per_bln]);
                     }
                 }
@@ -310,12 +321,12 @@ try {
     // 5. PROSES HANGUS / ADJUSTMENT CUTI KADALUARSA
     // =========================================================================
     
-    $bulanLalu = substr(date('Y-m-d'), 0, 7);
+    // Hangus hanya jika masa berlaku sudah lewat (sampai < hari ini)
     
     // Potong Cuti Bulanan yang kadaluarsa
     $sql_hangus_bln = "
         SELECT * FROM ".$dbname.".sdm_cutibulananht 
-        WHERE sisa > 0 AND LEFT(sampai, 7) <= '$bulanLalu'
+        WHERE sisa > 0 AND sampai < '$tanggal_sekarang'
     ";
     $res_hangus_bln = fetchdata($sql_hangus_bln);
     
