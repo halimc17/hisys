@@ -374,6 +374,7 @@ function getLaporanPanen(jenis) {
 						showById('printPanel');
 						document.getElementById('container').innerHTML = con.responseText;
                         leftFixedTable();
+                        panenRincianInit();
 					}
 				} else {
 					busy_off();
@@ -382,6 +383,62 @@ function getLaporanPanen(jenis) {
 			}
 		}
 	}	
+}
+
+// Preview Laporan Panen Rincian: baris setelah 500 pertama digambar bertahap saat tabel di-scroll
+var panenRincianData = [];
+var panenRincianScrollOn = false;
+function panenRincianInit() {
+	var el = document.getElementById('panenRincianSisa');
+	panenRincianData = [];
+	if (el) {
+		try {
+			panenRincianData = JSON.parse(el.value);
+		} catch (e) {
+			panenRincianData = [];
+		}
+		el.parentNode.removeChild(el);
+	}
+	if (!panenRincianScrollOn) {
+		// capture = true agar scroll di dalam div .table-scroll ikut tertangkap
+		document.addEventListener('scroll', panenRincianCekScroll, true);
+		panenRincianScrollOn = true;
+	}
+	panenRincianCekScroll();
+}
+function panenRincianCekScroll() {
+	if (panenRincianData.length == 0) {
+		return;
+	}
+	var total = document.getElementById('panenRincianTotal');
+	if (!total) {
+		panenRincianData = [];
+		return;
+	}
+	if (total.getBoundingClientRect().top > window.innerHeight + 300) {
+		return;
+	}
+	var ambil = panenRincianData.splice(0, 500);
+	var html = '';
+	for (var r = 0; r < ambil.length; r++) {
+		html += "<tr class=rowcontent style='cursor:pointer;' title='Click' >";
+		for (var c = 0; c < ambil[r].length; c++) {
+			var v = (ambil[r][c] == null) ? '' : ambil[r][c];
+			if (c == 0) {
+				html += "<td align=center width=20 >" + v + "</td>";
+			} else if (c < 8) {
+				html += "<td align=center>" + v + "</td>";
+			} else {
+				html += "<td align=right>" + v + "</td>";
+			}
+		}
+		html += "</tr>";
+	}
+	total.insertAdjacentHTML('beforebegin', html);
+	var tampil = document.getElementById('panenRincianTampil');
+	if (tampil && ambil.length > 0) {
+		tampil.innerHTML = ambil[ambil.length - 1][0];
+	}
 }
 function dateExpired(d1) {//d1 is date to check in YYYY-MM-DD format setFullYear it is in YYYY,MM,DD. But it starts Months on 0 for Jan.
 }
