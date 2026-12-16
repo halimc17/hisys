@@ -82,6 +82,9 @@ $tab="<style>
 }
 </style>";
 
+if ($proses == 'excel') {
+    $tab.= "PENGADAAN > LAPORAN > PURCHASING > LAPORAN STATUS PO/SO<br>PO Status Detail<br><br>";
+}
 $tab.= "<table cellspacing=1 cellpadding=5 border=" . $brdr . " class=freezetbl>
     <thead class=rowheader>";
 $tab.="<tr>";
@@ -97,16 +100,21 @@ $tab.="<th align=center " . $bgcoloraja . " rowspan=2>" . $_SESSION['lang']['jum
 $tab.="<th align=center " . $bgcoloraja . " rowspan=2>" . $_SESSION['lang']['satuan'] . "</th>";
 $tab.="<th align=center " . $bgcoloraja . " rowspan=2>" . $_SESSION['lang']['harga'] . " " . $_SESSION['lang']['total'] . "</th>";
 $tab.="<th align=center " . $bgcoloraja . " rowspan=2>" . $_SESSION['lang']['namasupplier'] . "</th>";
-$tab.="<th align=center " . $bgcoloraja . " colspan=5>" . $_SESSION['lang']['pembayaran'] . "</th>";
+$tab.="<th align=center " . $bgcoloraja . " colspan=4>" . $_SESSION['lang']['pembayaran'] . "</th>";
+$tab.="<th align=center " . $bgcoloraja . " colspan=4>Tagihan (AP)</th>";
 $tab.="<th align=center " . $bgcoloraja . " colspan=5>" . $_SESSION['lang']['pengiriman'] . "</th>";
 $tab.="<th align=center " . $bgcoloraja . " colspan=4>" . $_SESSION['lang']['penerimaan'] . "</th>";
 $tab.="</tr>";
 $tab.="<tr>";
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['syaratPem'] . "</th>";
+$tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['tanggalbayar'] . "</th>";
+$tab.="<th align=center " . $bgcoloraja . ">No Transaksi Kas</th>";
+$tab.="<th align=center " . $bgcoloraja . ">No Voucher Kas</th>";
+
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['tanggal'] . "</th>";
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['noinvoice'] . "</th>";
+$tab.="<th align=center " . $bgcoloraja . ">No. Invoice Supplier</th>";
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['jatuhtempo'] . "</th>";
-$tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['tanggalbayar'] . "</th>";
 
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['lokasi'] . "</th>";
 $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['tanggal'] . "</th>";
@@ -121,15 +129,29 @@ $tab.="<th align=center " . $bgcoloraja . ">" . $_SESSION['lang']['satuan'] . "<
 $tab.="</tr>";
 
 // data pembayaran
-$sPo = "select a.keterangan1, sum(a.jumlah*a.kurs) as jumlah, b.tanggal, b.cgttu from " . $dbname . ".keu_kasbankdt a
+// syarat pembayaran (cgttu) diambil dari kas bank apa pun statusnya,
+// tanggal bayar, no transaksi kas dan no voucher hanya diakui setelah kasir bayar (keu_kasbankht.pembayaran=1)
+$sPo = "select distinct a.keterangan1, b.notransaksi, b.novoucher, b.tanggal, b.cgttu, b.pembayaran from " . $dbname . ".keu_kasbankdt a
         left join " . $dbname . ".keu_kasbankht b on b.notransaksi = a.notransaksi
-        where a.keterangan1 != '' group by a.keterangan1";
+        where a.keterangan1 != ''
+        order by b.tanggal, b.notransaksi";
 $qPo=$owlPDO->query($sPo) or die(print " Gagal: ".PDOException::getMessage());
 $qPo->setFetchMode(PDO::FETCH_ASSOC);
 while ($rPo = $qPo->fetch()) {
     $databayar[$rPo['keterangan1']]['noinvoice'] = $rPo['keterangan1'];
-    $databayar[$rPo['keterangan1']]['tanggal'] = $rPo['tanggal'];
-    $databayar[$rPo['keterangan1']]['cgttu'] = $rPo['cgttu'];
+    if (!isset($databayar[$rPo['keterangan1']]['tanggal'])) {
+        $databayar[$rPo['keterangan1']]['cgttu'] = '';
+        $databayar[$rPo['keterangan1']]['tanggal'] = '';
+        $databayar[$rPo['keterangan1']]['notransaksi'] = '';
+        $databayar[$rPo['keterangan1']]['novoucher'] = '';
+    }
+    if ($rPo['cgttu'] != '')
+        $databayar[$rPo['keterangan1']]['cgttu'] = $rPo['cgttu'];
+    if ($rPo['pembayaran'] == '1') {
+        $databayar[$rPo['keterangan1']]['tanggal'] = $rPo['tanggal'];
+        $databayar[$rPo['keterangan1']]['notransaksi'] = $rPo['notransaksi'];
+        $databayar[$rPo['keterangan1']]['novoucher'] = $rPo['novoucher'];
+    }
 }
 
 // data pengiriman
@@ -157,10 +179,12 @@ $qPo->setFetchMode(PDO::FETCH_ASSOC);
 while ($rPo = $qPo->fetch()) {
     $datatagih[$rPo['nopo']]['nopo'] = $rPo['nopo'];
     $datatagih[$rPo['nopo']]['noinvoice'] = $rPo['noinvoice'];
+    $datatagih[$rPo['nopo']]['noinvoicesupplier'] = $rPo['noinvoicesupplier'];
     $datatagih[$rPo['nopo']]['jatuhtempo'] = $rPo['jatuhtempo'];
     $datatagih[$rPo['nopo']]['tanggal'] = $rPo['tanggal'];
 }
 
+$where = '';
 if(!empty($stsposo1)){
     if($stsposo1=='1'){
         ##RELEASE
@@ -183,6 +207,17 @@ if(!empty($stsposo1)){
         $where.=" and b.statuspo in ('4') and b.closed='1' and (b.keteranganclose like '%,tanggal cancel : %')";
     }
 }
+// batasi PT sesuai akses user (sama dengan daftar PT di form)
+$listOrg = getOrgDetail(4);
+if ($listOrg == '')
+    $listOrg = "''";
+$arrOrg = explode(',', str_replace("'", '', $listOrg));
+if ($pt1 == '') {
+    $where.=" and a.kodeorg in (" . $listOrg . ")";
+} else if (!in_array($pt1, $arrOrg)) {
+    exit("Warning: Anda tidak memiliki akses ke PT " . htmlspecialchars($pt1));
+}
+
 // data po
 $sPo = "SELECT a.*,b.kodesupplier, b.stat_release, b.statuspo, b.closed, b.keteranganclose, b.keterangan, b.tanggal  from " . $dbname . ".log_po_vw a LEFT JOIN log_poht b ON a.kodesupplier=b.kodesupplier 
 where a.tanggal between '" . $tanggal1 . "' 
@@ -292,15 +327,26 @@ if (!empty($data))
             $datatagih[$d['nopo']]['tanggal'] = '';
         if (!isset($datatagih[$d['nopo']]['jatuhtempo']))
             $datatagih[$d['nopo']]['jatuhtempo'] = '';
+        if (!isset($datatagih[$d['nopo']]['noinvoicesupplier']))
+            $datatagih[$d['nopo']]['noinvoicesupplier'] = '';
         if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu']))
             $databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu'] = '';
         if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal']))
             $databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal'] = '';
-        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu'] . "</td>"; // metode
+        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi']))
+            $databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi'] = '';
+        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher']))
+            $databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher'] = '';
+        // pembayaran
+        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu'] . "</td>"; // syarat pembayaran (metode)
+        $tab.="<td>" . putertanggal($databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal']) . "</td>"; // tanggal bayar
+        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi'] . "</td>"; // no transaksi kas
+        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher'] . "</td>"; // no voucher kas
+        // tagihan (AP)
         $tab.="<td>" . putertanggal($datatagih[$d['nopo']]['tanggal']) . "</td>"; // tanggal invoice
         $tab.="<td>" . $datatagih[$d['nopo']]['noinvoice'] . "</td>"; // no invoice
+        $tab.="<td>" . $datatagih[$d['nopo']]['noinvoicesupplier'] . "</td>"; // no invoice supplier
         $tab.="<td>" . putertanggal($datatagih[$d['nopo']]['jatuhtempo']) . "</td>"; // tanggal jatuh tempo
-        $tab.="<td>" . putertanggal($databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal']) . "</td>"; // tanggal bayar
 
         $kunci = $d['nopo'] . $d['kodebarang'];
         if (!isset($datakirim[$kunci]['lokasi']))
@@ -334,7 +380,7 @@ if (!empty($data))
         $tab.="</tr>";
     }else {
     $tab.="<tr class=rowcontent>";
-    $tab.="<td colspan=26>" . $_SESSION['lang']['dataempty'] . "</td>";
+    $tab.="<td colspan=29>" . $_SESSION['lang']['dataempty'] . "</td>";
     $tab.="</tr>";
 }
 $tab.="</tbody></table>";
