@@ -5,10 +5,12 @@ include('lib/zLib.php');
 include('lib/zFunction.php');
 echo open_body();
 require_once('master_mainMenu.php');
+require_once('lib/zSelect2.php');
 
 ?>
 <script language=javascript src='js/zMaster.js'></script>
 <script language=javascript src='js/zTools.js'></script>
+<script language="javascript" src="js/zSelect2.js?ver=1"></script>
 <script language=javascript1.2 src='js/sdm_5gajipokok.js?v=<?php echo time(); ?>'></script>
 <?
 
@@ -123,6 +125,8 @@ echo "<table>
 		<img class=delliconBig src=images/skyblue/addbig.png title='" . $_SESSION['lang']['new'] . "'><br>" . $_SESSION['lang']['new'] . "</td>
 	 <td align=center style='width:100px;cursor:pointer;' onclick=displayList()>
 		<img class=delliconBig src=images/skyblue/list.png title='" . $_SESSION['lang']['list'] . "'><br>" . $_SESSION['lang']['list'] . "</td>
+	 <td align=center style='width:100px;cursor:pointer;' onclick=showUploadData()>
+		<img class=delliconBig src=images/skyblue/upload.png title='Upload Excel'><br>Upload Excel</td>
 	 <td hidden align=center style='width:75px;cursor:pointer;' onclick=updatetrans()>
 			<img class=delliconBig src=images/archive.png title='Update'><br>Update
 	 </td>
@@ -132,7 +136,7 @@ echo "<table>
 				<tr>
 					<td>" . $_SESSION['lang']['periode'] . "</td>
 					<td>
-						<select id=opttahun style='width:150px;''>" . $opttahun . "</select>
+						<select class=select2 id=opttahun style='width:150px;''>" . $opttahun . "</select>
 					</td>
 					<td>" . $_SESSION['lang']['namakaryawan'] . "</td>
 					<td>
@@ -140,21 +144,21 @@ echo "<table>
 					</td>
 					<td>" . $_SESSION['lang']['unitkerja'] . "</td>
 					<td>
-						<select  id=kdUnitCr style='width:150px;'>" . $optUnit2 . "</select>
+						<select class=select2  id=kdUnitCr style='width:150px;'>" . $optUnit2 . "</select>
 					</td>
 				</tr>
 				<tr>
 					<td>" . $_SESSION['lang']['tipekaryawan'] . "</td>
 					<td>
-						<select id=tpKaryCr style=width:150px;>" . $opttpkar . "</select>
+						<select class=select2 id=tpKaryCr style=width:150px;>" . $opttpkar . "</select>
 					</td>
 					<td>" . $_SESSION['lang']['idkomponen'] . "</td>
 					<td>
-						<select id=idKomponenCr style=width:150px;>" . $optkmpn . "</select>
+						<select class=select2 id=idKomponenCr style=width:150px;>" . $optkmpn . "</select>
 					</td>
 					<td>" . $_SESSION['lang']['kodejabatan'] . "</td>
 					<td>
-						<select id=idjabatan style=width:150px;>" . $optJbtn . "</select>
+						<select class=select2 id=idjabatan style=width:150px;>" . $optJbtn . "</select>
 					</td>
 				</tr>
 				<tr>
@@ -169,77 +173,6 @@ echo "<table>
      </tr></table>
 </fieldset>";
 CLOSE_BOX();
-
-
-echo "<div id=inputdata style=display:none;>";
-OPEN_BOX();
-echo "<table border=0><tr><td valign=top><fieldset style='float:left;'>
-     <legend><b>Form</b></legend>
-	 <table>
-	 <tr>
-	   <td>" . $_SESSION['lang']['periode'] . "</td>
-	   <td>:</td>
-	   <td>
-	   		<input type=text class=myinputtextnumber id=thn name=thn  style=width:145px; onkeypress=\"return angka_doang(event);\" style=\"width:50px;\" maxlength='7' value='" . date('Y-m') . "'>
-	   </td>
-
-	   <td>" . $_SESSION['lang']['unitkerja'] . "</td>
-	   <td>:</td>
-	   <td><select onchange=getKar() id=kdUnit style=width:150px;>" . $optUnit . "</select></td>
-	 </tr>
-	 
-    <tr>
-	   <td>" . $_SESSION['lang']['tipekaryawan'] . " </td>
-	   <td>:</td>
-	   <td><select id=tpKary onchange=getKar() style=width:150px;>" . $optTipe3 . "</select></td>
-
-	   <td>" . $_SESSION['lang']['kodegolongan'] . " </td>
-	   <td>:</td>
-	   <td>
-			<select id=golongan onchange=getKar() style=width:150px;>" . $optGol . "</select>
-	   </td>
-	 </tr>	
-	 <tr>
-	   	<td>" . $_SESSION['lang']['kodejabatan'] . " </td>
-		<td>:</td>
-	    <td>
-			<select id=jabatan onchange=getKar() style=width:150px;>" . $optJbtn . "</select><img id='jabatan' onclick=z.elSearch('jabatan',event) class='resicon' src='images/onebit_02.png' style='position:relative;top:3px;left:3px;'>
-		</td>
-	   <td>" . $_SESSION['lang']['pilih'] . " </td>
-	   <td>:</td>
-	   <td><select id=pilInp style=width:150px;>" . $optTipe5 . "</select></td>
-	 </tr>	
-	 
-
-	 <tr>
-	   <td>" . $_SESSION['lang']['idkomponen'] . " </td>
-	   <td>:</td>
-	   <td><select id=idKomponen  style=width:150px;>" . $optTipe . "</select></td>
-
-	   <td>" . $_SESSION['lang']['namakaryawan'] . " </td>
-	   <td>:</td>
-	   <td>
-	   		<select id=karyawanId style=width:150px;>" . $optTipe2 . "</select><img id='karyawanId' onclick=z.elSearch('karyawanId',event) class='resicon' src='images/onebit_02.png' style='position:relative;top:3px;left:3px;'></td>
-	</tr>	 
-     
-    <tr>
-	   <td>" . $_SESSION['lang']['jumlah'] . "</td>
-	   <td>:</td>
-	   <td>
-			<input type=text class=myinputtextnumber id=jmlhDt name=jmlhDt  onkeypress=\"return angka_doang(event);\" style=\"width:145px;\" maxlength='12' />
-	   </td>
-	 </tr>	
-	<tr>
-	   <td><input type=hidden class=myinputtext id=karyPdf name=karyPdf  style=\"width:150px;\"></td>
-	</tr>	
-	 
-	 <tr><td colspan=2><td>
-	 <input type=hidden value=insert id=method>
-	 <button class=mybutton onclick=saveFranco('sdm_slave_5gajipokok','" . $arr . "')>" . $_SESSION['lang']['save'] . "</button>
-	 <button class=mybutton onclick=cancelIsi()>" . $_SESSION['lang']['cancel'] . "</button>
-     </td></td></tr>
-	 </table>
-	 </fieldset></td>";
 
 
 $opttahun1 = "";
@@ -261,147 +194,184 @@ for ($x = -2; $x <= 8; $x++) {
 	}
 }
 
-echo "</td>";
+// keterangan copy beda untuk HOLDING/KANWIL dan unit
 if (trim($_SESSION['empl']['tipelokasitugas']) == 'HOLDING' || trim($_SESSION['empl']['tipelokasitugas']) == 'KANWIL') {
-	echo "<td valign=top><fieldset style='float:left;height:150px'><legend>Copy</legend>";
-	echo "<table border=0 style='display: inline-block;vertical-align:top'>
-	<tr><td>" . $_SESSION['lang']['unitkerja'] . "</td><td>:</td>
-		<td colspan=4><select id=kdUnit2 style=width:200px>" . $optUnit . "</select></td>
-	</tr><tr>
-		<td>" . $_SESSION['lang']['dari'] . " " . $_SESSION['lang']['periode'] . "</td>
-		<td>:</td>
-		<td><select id=tahun1>" . $opttahun1 . "</select>
-			Ke " . $_SESSION['lang']['periode'] . " :
-			<select id=tahun2>" . $opttahun1 . "</select></td>
-	</tr><tr>
-		<td  colspan=2></td><td colspan=4><button onclick=copyTahun() class=mybutton>" . $_SESSION['lang']['proses'] . "</button></center></td>
-	</tr><tr>
-		<td colspan=6><hr></td>
-	</tr><tr>
-		<td colspan=6>ID : Copy upah dari konfigurasi periode gaji tertentu ke periode tertentu</td>
-    </tr></table></fieldset></td></tr>
-	<tr><td colspan=2>
-	
-	<fieldset style='float:left;margin-top:10px;'>
-    <legend>Template & Upload Excel</legend>
-    <table border=0>
-    <tr>
-        <td colspan=3><b>Filter Download Template:</b></td>
-    </tr>
-    <tr>
-        <td>Periode</td><td>:</td><td><input type=text class=myinputtextnumber id=thnDl style=width:145px; maxlength='7' value='" . date('Y-m') . "'></td>
-    </tr>
-    <tr>
-        <td>Unit Kerja</td><td>:</td><td><select id=kdUnitDl onchange='getKarDl()' style=width:150px;>" . $optUnit . "</select></td>
-    </tr>
-    <tr>
-        <td>Tipe Karyawan</td><td>:</td><td><select id=tpKaryDl onchange='getKarDl()' style=width:150px;>" . $optTipe3 . "</select></td>
-    </tr>
-    <tr>
-        <td>Golongan</td><td>:</td><td><select id=golonganDl onchange='getKarDl()' style=width:150px;>" . $optGol . "</select></td>
-    </tr>
-    <tr>
-        <td>Jabatan</td><td>:</td><td><select id=jabatanDl onchange='getKarDl()' style=width:150px;>" . $optJbtn . "</select></td>
-    </tr>
-    <tr>
-        <td>ID Komponen</td><td>:</td><td><select id=idKomponenDl style=width:150px;>" . $optTipe . "</select></td>
-    </tr>
-    <tr>
-        <td>Nama Karyawan</td><td>:</td><td><select id=karyawanIdDl style=width:150px;>" . $optTipe2 . "</select><img id='searchKaryawanDl1' onclick=z.elSearch('karyawanIdDl',event) class='resicon' src='images/onebit_02.png' style='position:relative;top:3px;left:3px;'></td>
-    </tr>
-    <tr><td colspan=3><hr></td></tr>
-    <tr>
-        <td>File (.xlsx)</td><td>:</td>
-        <td><input type=file id=filex name=filex class=mybutton></td>
-    </tr>
-    <tr>
-        <td colspan=3>
-            <b>Format Kolom Excel:</b><br/>
-			A: Periode | B: Unit Kerja | C: NIK | D: Nama Karyawan | E: Tipe Karyawan | F: Golongan | G: Jabatan | H: ID Komponen | I: Jumlah Upah
-        </td>
-    </tr>
-    <tr>
-        <td colspan=3>
-            <button class=mybutton onclick=downloadTemplate()>Download Template</button>
-            <button class=mybutton onclick=submitUpload()>Upload File</button>
-        </td>
-    </tr>
-    </table>
-	</fieldset>
-	
-	</td></table>";
+	$infoCopy = "ID : Copy upah dari konfigurasi periode gaji tertentu ke periode tertentu";
+	$idCariDl = "searchKaryawanDl1";
 } else {
-
-	echo "<td  valign=top><fieldset style='float:left;height:150px'><legend>Copy</legend>";
-	echo "<table border=0 style='display: inline-block;vertical-align:top'>
-	<tr><td>" . $_SESSION['lang']['unitkerja'] . "</td><td>:</td>
-		<td colspan=4><select id=kdUnit2 style=width:200px>" . $optUnit . "</select></td>
-	</tr><tr>
-		<td>" . $_SESSION['lang']['dari'] . " " . $_SESSION['lang']['periode'] . "</td><td>:</td>
-		<td><select id=tahun1>" . $opttahun1 . "</select>
-			Ke " . $_SESSION['lang']['periode'] . " :
-			<select id=tahun2>" . $opttahun1 . "</select></td>
-	</tr><tr>
-		<td  colspan=2></td><td colspan=4><button onclick=copyTahun() class=mybutton>" . $_SESSION['lang']['proses'] . "</button></center></td>
-	</tr><tr>
-		<td colspan=6><hr></td>
-	</tr><tr>
-	</tr><tr>
-		<td colspan=6>Info : Copy gaji dari konfigurasi gaji periode tertentu ke periode tertentu dan data yang tidak tercopy merupakan data yang berbeda dengan data karyawan , silahkan input manual</td>
-	</tr><tr>
-    </tr></table></fieldset></td></tr>
-	<tr><td colspan=2>
-	
-	<fieldset style='float:left;margin-top:10px;'>
-    <legend>Template & Upload Excel</legend>
-    <table border=0>
-    <tr>
-        <td colspan=3><b>Filter Download Template:</b></td>
-    </tr>
-    <tr>
-        <td>Periode</td><td>:</td><td><input type=text class=myinputtextnumber id=thnDl style=width:145px; maxlength='7' value='" . date('Y-m') . "'></td>
-    </tr>
-    <tr>
-        <td>Unit Kerja</td><td>:</td><td><select id=kdUnitDl onchange='getKarDl()' style=width:150px;>" . $optUnit . "</select></td>
-    </tr>
-    <tr>
-        <td>Tipe Karyawan</td><td>:</td><td><select id=tpKaryDl onchange='getKarDl()' style=width:150px;>" . $optTipe3 . "</select></td>
-    </tr>
-    <tr>
-        <td>Golongan</td><td>:</td><td><select id=golonganDl onchange='getKarDl()' style=width:150px;>" . $optGol . "</select></td>
-    </tr>
-    <tr>
-        <td>Jabatan</td><td>:</td><td><select id=jabatanDl onchange='getKarDl()' style=width:150px;>" . $optJbtn . "</select></td>
-    </tr>
-    <tr>
-        <td>ID Komponen</td><td>:</td><td><select id=idKomponenDl style=width:150px;>" . $optTipe . "</select></td>
-    </tr>
-    <tr>
-        <td>Nama Karyawan</td><td>:</td><td><select id=karyawanIdDl style=width:150px;>" . $optTipe2 . "</select><img id='searchKaryawanDl2' onclick=z.elSearch('karyawanIdDl',event) class='resicon' src='images/onebit_02.png' style='position:relative;top:3px;left:3px;'></td>
-    </tr>
-    <tr><td colspan=3><hr></td></tr>
-    <tr>
-        <td>File (.xlsx)</td><td>:</td>
-        <td><input type=file id=filex name=filex class=mybutton></td>
-    </tr>
-    <tr>
-        <td colspan=3>
-            <b>Format Kolom Excel:</b><br/>
-			A: Periode | B: Unit Kerja | C: NIK | D: Nama Karyawan | E: Tipe Karyawan | F: Golongan | G: Jabatan | H: ID Komponen | I: Jumlah Upah
-        </td>
-    </tr>
-    <tr>
-        <td colspan=3>
-            <button class=mybutton onclick=downloadTemplate()>Download Template</button>
-            <button class=mybutton onclick=submitUpload()>Upload File</button>
-        </td>
-    </tr>
-    </table>
-	</fieldset>
-	
-	</td></table>";
+	$infoCopy = "Info : Copy gaji dari konfigurasi gaji periode tertentu ke periode tertentu dan data yang tidak tercopy merupakan data yang berbeda dengan data karyawan , silahkan input manual";
+	$idCariDl = "searchKaryawanDl2";
 }
 
+echo "<style>
+	.gp-wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;}
+	.gp-card{margin:0;padding:4px 10px 8px 10px;width:330px;max-width:100%;box-sizing:border-box;}
+	.gp-card legend{font-weight:bold;}
+	.gp-tbl{width:100%;table-layout:fixed;border-collapse:collapse;}
+	.gp-tbl td{padding:2px 3px;vertical-align:middle;}
+	.gp-tbl col.gp-c1{width:100px;}
+	.gp-tbl col.gp-c2{width:8px;}
+	.gp-tbl td.gp-lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+	.gp-tbl select:not(.select2-hidden-accessible),.gp-tbl input.myinputtext,.gp-tbl input.myinputtextnumber{width:100% !important;box-sizing:border-box;}
+	.gp-tbl .select2-container{width:100% !important;}
+	.gp-tbl td.gp-ico select:not(.select2-hidden-accessible){width:calc(100% - 22px) !important;}
+	.gp-tbl td.gp-ico .select2-container{width:calc(100% - 22px) !important;}
+	.gp-tbl td.gp-ico .resicon{margin-left:4px;vertical-align:middle;}
+	.gp-tbl td.gp-btn{padding-top:6px;}
+	.gp-tbl td.gp-note{font-size:11px;color:#444;line-height:1.6;}
+	.gp-hr{border:0;border-top:1px solid #9cb6d8;margin:6px 0;}
+</style>";
+
+echo "<div id=inputdata style=display:none;>";
+OPEN_BOX();
+echo "<div class=gp-wrap>";
+
+#== FORM ==
+echo "<fieldset class=gp-card>
+	<legend><b>Form</b></legend>
+	<table class=gp-tbl border=0>
+	<colgroup><col class=gp-c1><col class=gp-c2><col></colgroup>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['periode'] . "</td><td>:</td>
+		<td><input type=text class=myinputtextnumber id=thn name=thn style=width:145px; onkeypress=\"return angka_doang(event);\" maxlength='7' value='" . date('Y-m') . "'></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['unitkerja'] . "</td><td>:</td>
+		<td><select class=select2 onchange=getKar() id=kdUnit style=width:150px;>" . $optUnit . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['tipekaryawan'] . "</td><td>:</td>
+		<td><select class=select2 id=tpKary onchange=getKar() style=width:150px;>" . $optTipe3 . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['kodegolongan'] . "</td><td>:</td>
+		<td><select class=select2 id=golongan onchange=getKar() style=width:150px;>" . $optGol . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['kodejabatan'] . "</td><td>:</td>
+		<td class=gp-ico><select class=select2 id=jabatan onchange=getKar() style=width:150px;>" . $optJbtn . "</select><img id='jabatan' onclick=z.elSearch('jabatan',event) class='resicon' src='images/onebit_02.png'></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['pilih'] . "</td><td>:</td>
+		<td><select class=select2 id=pilInp style=width:150px;>" . $optTipe5 . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['idkomponen'] . "</td><td>:</td>
+		<td><select class=select2 id=idKomponen style=width:150px;>" . $optTipe . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['namakaryawan'] . "</td><td>:</td>
+		<td class=gp-ico><select class=select2 id=karyawanId style=width:150px;>" . $optTipe2 . "</select><img id='karyawanId' onclick=z.elSearch('karyawanId',event) class='resicon' src='images/onebit_02.png'></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['jumlah'] . "</td><td>:</td>
+		<td><input type=text class=myinputtextnumber id=jmlhDt name=jmlhDt onkeypress=\"return angka_doang(event);\" style=\"width:145px;\" maxlength='12' /><input type=hidden class=myinputtext id=karyPdf name=karyPdf></td>
+	</tr>
+	<tr>
+		<td colspan=2></td>
+		<td class=gp-btn>
+			<input type=hidden value=insert id=method>
+			<button class=mybutton onclick=saveFranco('sdm_slave_5gajipokok','" . $arr . "')>" . $_SESSION['lang']['save'] . "</button>
+			<button class=mybutton onclick=cancelIsi()>" . $_SESSION['lang']['cancel'] . "</button>
+		</td>
+	</tr>
+	</table>
+</fieldset>";
+
+#== COPY ==
+echo "<fieldset class=gp-card>
+	<legend><b>Copy</b></legend>
+	<table class=gp-tbl border=0>
+	<colgroup><col class=gp-c1><col class=gp-c2><col></colgroup>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['unitkerja'] . "</td><td>:</td>
+		<td><select class=select2 id=kdUnit2 style=width:200px>" . $optUnit . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>" . $_SESSION['lang']['dari'] . " " . $_SESSION['lang']['periode'] . "</td><td>:</td>
+		<td><select class=select2 id=tahun1 style=width:100px>" . $opttahun1 . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Ke " . $_SESSION['lang']['periode'] . "</td><td>:</td>
+		<td><select class=select2 id=tahun2 style=width:100px>" . $opttahun1 . "</select></td>
+	</tr>
+	<tr>
+		<td colspan=2></td>
+		<td class=gp-btn><button onclick=copyTahun() class=mybutton>" . $_SESSION['lang']['proses'] . "</button></td>
+	</tr>
+	<tr><td colspan=3><hr class=gp-hr></td></tr>
+	<tr><td colspan=3 class=gp-note>" . $infoCopy . "</td></tr>
+	</table>
+</fieldset>";
+
+echo "</div>";
+CLOSE_BOX();
+echo "</div>";
+
+#== TEMPLATE & UPLOAD EXCEL (dibuka dari ikon Upload) ==
+echo "<div id=uploadData style=display:none;>";
+OPEN_BOX();
+echo "<div class='gp-wrap gp-wrap2'>";
+echo "<fieldset class=gp-card>
+	<legend><b>Download Template Excel</b></legend>
+	<table class=gp-tbl border=0>
+	<colgroup><col class=gp-c1><col class=gp-c2><col></colgroup>
+	<tr>
+		<td class=gp-lbl>Periode</td><td>:</td>
+		<td><input type=text class=myinputtextnumber id=thnDl style=width:145px; maxlength='7' value='" . date('Y-m') . "'></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Unit Kerja</td><td>:</td>
+		<td><select class=select2 id=kdUnitDl onchange='getKarDl()' style=width:150px;>" . $optUnit . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Tipe Karyawan</td><td>:</td>
+		<td><select class=select2 id=tpKaryDl onchange='getKarDl()' style=width:150px;>" . $optTipe3 . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Golongan</td><td>:</td>
+		<td><select class=select2 id=golonganDl onchange='getKarDl()' style=width:150px;>" . $optGol . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Jabatan</td><td>:</td>
+		<td><select class=select2 id=jabatanDl onchange='getKarDl()' style=width:150px;>" . $optJbtn . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>ID Komponen</td><td>:</td>
+		<td><select class=select2 id=idKomponenDl style=width:150px;>" . $optTipe . "</select></td>
+	</tr>
+	<tr>
+		<td class=gp-lbl>Nama Karyawan</td><td>:</td>
+		<td class=gp-ico><select class=select2 id=karyawanIdDl style=width:150px;>" . $optTipe2 . "</select><img id='" . $idCariDl . "' onclick=z.elSearch('karyawanIdDl',event) class='resicon' src='images/onebit_02.png'></td>
+	</tr>
+	<tr>
+		<td colspan=2></td>
+		<td class=gp-btn><button class=mybutton onclick=downloadTemplate()>Download Template</button></td>
+	</tr>
+	</table>
+</fieldset>";
+echo "<fieldset class=gp-card>
+	<legend><b>Upload File Excel</b></legend>
+	<table class=gp-tbl border=0>
+	<colgroup><col class=gp-c1><col class=gp-c2><col></colgroup>
+	<tr>
+		<td class=gp-lbl>File (.xlsx)</td><td>:</td>
+		<td><input type=file id=filex name=filex class=mybutton style='max-width:100%;'></td>
+	</tr>
+	<tr>
+		<td colspan=2></td>
+		<td class=gp-btn><button class=mybutton onclick=submitUpload()>Upload File</button></td>
+	</tr>
+	<tr><td colspan=3><hr class=gp-hr></td></tr>
+	<tr>
+		<td colspan=3 class=gp-note>
+			<b>Format Kolom Excel:</b><br/>
+			A: Periode | B: Unit Kerja | C: NIK | D: Nama Karyawan | E: Tipe Karyawan | F: Golongan | G: Jabatan | H: ID Komponen | I: Jumlah Upah
+		</td>
+	</tr>
+	</table>
+</fieldset>";
+echo "</div>";
 CLOSE_BOX();
 echo "</div>";
 
@@ -435,28 +405,28 @@ echo "<fieldset style='float:left;'>
 	 <tr>
 	    <td>" . $_SESSION['lang']['kodeorg'] . "</td>
 		<td>:</td>
-		<td><select onchange=getperiode('kodeorg') id=kodeorg style=width:150px;>" . $optorg . "</select></td>
+		<td><select class=select2 onchange=getperiode('kodeorg') id=kodeorg style=width:150px;>" . $optorg . "</select></td>
 		
 		<td>" . $_SESSION['lang']['periode'] . " " . $_SESSION['lang']['transaksi'] . "</td>
 		<td>:</td>
-		<td><select id=periode style=width:150px;></select></td>
+		<td><select class=select2 id=periode style=width:150px;></select></td>
 	 </tr>
 	 <tr>
 		<td>Periode Upah</td>
 		<td>:</td>
-		<td><select id=tahun style=width:150px;>" . $opttahun . "</select></td>
+		<td><select class=select2 id=tahun style=width:150px;>" . $opttahun . "</select></td>
 	 
 		<td>" . $_SESSION['lang']['tipekaryawan'] . " </td>
 		<td>:</td>
-	    <td><select id=tipekary onchange=getperiode('tipekary') style=width:150px;>" . $optTipe3 . "</select></td>
+	    <td><select class=select2 id=tipekary onchange=getperiode('tipekary') style=width:150px;>" . $optTipe3 . "</select></td>
 	</tr>	
 	<tr>
 	   <td>" . $_SESSION['lang']['idkomponen'] . " </td><td>:</td>
-	    <td><select id=idkomponen  style=width:150px;>" . $optidkmpn . "</select></td>
+	    <td><select class=select2 id=idkomponen  style=width:150px;>" . $optidkmpn . "</select></td>
 
 	
 	   <td>" . $_SESSION['lang']['namakaryawan'] . " </td><td>:</td>
-	    <td><select id=namakaryawan  style=width:150px;>" . $optkary . "</select>
+	    <td><select class=select2 id=namakaryawan  style=width:150px;>" . $optkary . "</select>
 			<img id='namakaryawan' onclick=z.elSearch('namakaryawan',event) class='zImgBtn' src='images/skyblue/zoom.png' style='position:relative;top:3px;left:3px;'>
 		</td>
 

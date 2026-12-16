@@ -1,3 +1,16 @@
+// segarkan tampilan select2 setelah isi/nilai dropdown diubah lewat kode
+function refreshSel2(ids) {
+  if (!window.jQuery) {
+    return;
+  }
+  for (var i = 0; i < ids.length; i++) {
+    var el = document.getElementById(ids[i]);
+    if (el && el.tagName == "SELECT" && jQuery(el).data("select2")) {
+      jQuery(el).trigger("change.select2");
+    }
+  }
+}
+
 function prevupdate(jenis) {
   kodeorg = document.getElementById("kodeorg").value;
   periode = document.getElementById("periode").value;
@@ -54,9 +67,11 @@ function getperiode(sumber) {
           data = con.responseText.split("####");
           if (sumber == "kodeorg") {
             document.getElementById("periode").innerHTML = data[0];
+            refreshSel2(["periode"]);
           }
           if (sumber == "tipekary") {
             document.getElementById("namakaryawan").innerHTML = data[2];
+            refreshSel2(["namakaryawan"]);
           }
         }
       } else {
@@ -79,6 +94,14 @@ function add_new_data() {
   document.getElementById("inputdata").style.display = "block";
   document.getElementById("updatedata").style.display = "none";
   document.getElementById("uploadData").style.display = "none";
+}
+
+// tampilkan panel Template & Upload Excel
+function showUploadData() {
+  document.getElementById("listdata").style.display = "block";
+  document.getElementById("inputdata").style.display = "none";
+  document.getElementById("updatedata").style.display = "none";
+  document.getElementById("uploadData").style.display = "block";
 }
 
 function displayList() {
@@ -136,6 +159,7 @@ function getKar() {
           alert(con.responseText);
         } else {
           document.getElementById("karyawanId").innerHTML = con.responseText;
+          refreshSel2(["karyawanId"]);
         }
       } else {
         busy_off();
@@ -170,6 +194,7 @@ function getKarDl() {
           alert(con.responseText);
         } else {
           document.getElementById("karyawanIdDl").innerHTML = con.responseText;
+          refreshSel2(["karyawanIdDl"]);
         }
       } else {
         busy_off();
@@ -241,7 +266,7 @@ function loadData() {
 
   param = "method=loadData" + "&optThn=" + opt;
   if (nmkar != "") {
-    param += "&namaKary=" + nmkar;
+    param += "&namaKary=" + encodeURIComponent(nmkar);
   }
   if (tpKar != "") {
     param += "&tpKaryCr=" + tpKar;
@@ -294,15 +319,22 @@ function cariBast(num) {
     document.getElementById("idKomponenCr").options[
       document.getElementById("idKomponenCr").selectedIndex
     ].value;
+  idjabatan =
+    document.getElementById("idjabatan").options[
+      document.getElementById("idjabatan").selectedIndex
+    ].value;
   param = "method=loadData" + "&optThn=" + opt;
   if (nmkar != "") {
-    param += "&namaKary=" + nmkar;
+    param += "&namaKary=" + encodeURIComponent(nmkar);
   }
   if (tpKar != "") {
     param += "&tpKaryCr=" + tpKar;
   }
   if (idkomp != "") {
     param += "&idKomponenCr=" + idkomp;
+  }
+  if (idjabatan != "") {
+    param += "&idjabatan=" + idjabatan;
   }
   if (kdUnitCr != "") {
     param += "&kdUnitCr=" + kdUnitCr;
@@ -365,6 +397,7 @@ function fillField(
   document.getElementById("pilInp").disabled = true;
   document.getElementById("pilInp").value = "0";
   document.getElementById("kdUnit").value = kdUnit;
+  refreshSel2(["karyawanId", "golongan", "tpKary", "idKomponen", "pilInp", "kdUnit"]);
 }
 /*function cancelIsi(){
 //"##thn##pilInp##karyawanId##idKomponen##jmlhDt##method"##tpKary;
@@ -395,6 +428,7 @@ function cancelIsi() {
   document.getElementById("jabatan").disabled = false;
   document.getElementById("karyawanId").disabled = false;
   document.getElementById("jmlhDt").disabled = false;
+  refreshSel2(["idKomponen", "karyawanId", "golongan"]);
 }
 
 function displatList() {
@@ -403,11 +437,16 @@ function displatList() {
   document.getElementById("idKomponenCr").value = "";
   document.getElementById("idKomponen").value = "";
   document.getElementById("kdUnitCr").value = "";
+  refreshSel2(["tpKaryCr", "idKomponenCr", "idKomponen", "kdUnitCr"]);
   loadData();
 }
 function delData(thndt, karywnid, kompongj) {
-  param = "method=delData" + "&optThn=" + thndt;
-  param += "&karyawanId=" + karywnid + "&idKomponen=" + kompongj;
+  if (thndt == "" || karywnid == "" || kompongj == "") {
+    alert("Data yang akan dihapus tidak lengkap");
+    return;
+  }
+  param = "method=delData" + "&optThn=" + encodeURIComponent(thndt);
+  param += "&karyawanId=" + encodeURIComponent(karywnid) + "&idKomponen=" + encodeURIComponent(kompongj);
   tujuan = "sdm_slave_5gajipokok.php";
   if (confirm("Delete, are you sure ?")) {
     post_response_text(tujuan, param, respog);

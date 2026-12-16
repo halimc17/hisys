@@ -38,6 +38,13 @@ $optUnit     = makeOption($dbname, 'datakaryawan', 'karyawanid,lokasitugas');
 $optTip      = makeOption($dbname, 'sdm_5tipekaryawan', 'id,tipe');
 $optNikKar   = makeOption($dbname, 'datakaryawan', 'karyawanid,nik'); #sudah diakomodasi dengan left join pada display
 $optNmKar    = makeOption($dbname, 'datakaryawan', 'karyawanid,namakaryawan', "alokasi=0");
+
+// escape nilai filter sebelum masuk SQL (tanpa tanda kutip luar)
+function escFilter($val)
+{
+	global $owlPDO;
+	return substr($owlPDO->quote((string)$val), 1, -1);
+}
 $optTipe     = makeOption($dbname, 'datakaryawan', 'karyawanid,tipekaryawan');
 $optJbtn     = makeOption($dbname, 'sdm_5jabatan', 'kodejabatan,namajabatan');
 $optKomponen = makeOption($dbname, 'sdm_ho_component', 'id,name');
@@ -619,6 +626,12 @@ switch ($method) {
 		echo $optkar . "####" . $opttpkar . "####" . $optkary;
 		break;
 	case 'loadData':
+		$optThn       = escFilter($optThn);
+		$kdUnitCr     = escFilter($kdUnitCr);
+		$tpKaryCr     = escFilter($tpKaryCr);
+		$idKomponenCr = escFilter($idKomponenCr);
+		$idjabatan    = escFilter($idjabatan);
+		$namaKary     = escFilter($namaKary);
 		$periodeTarget = $optThn;
 		$whereDkar = "";
 		if ($kdUnitCr != '') {
@@ -674,10 +687,9 @@ switch ($method) {
 		}
 
 		$limit = 30;
-		if (isset($page)) {
-			if ($page < 0)
-				$page = 0;
-		}
+		$page = intval($page);
+		if ($page < 0)
+			$page = 0;
 		$offset = floatval($page) * $limit;
 		$maxdisplay = (floatval($page) * $limit);
 
@@ -688,6 +700,14 @@ switch ($method) {
 		while ($jsl = $query2->fetch()) {
 			$jlhbrs = $jsl->jmlhrow;
 		}
+
+		// jangan lewat halaman terakhir
+		$jlhbrs = isset($jlhbrs) ? intval($jlhbrs) : 0;
+		$maxPage = ($jlhbrs > 0) ? intval(ceil($jlhbrs / $limit)) - 1 : 0;
+		if ($page > $maxPage)
+			$page = $maxPage;
+		$offset = $page * $limit;
+		$maxdisplay = $page * $limit;
 
 		echo "<div class='table-scroll'>
 		<table class=sortable cellspacing=1 border=0 cellpadding=7 style='width:100%;'>
@@ -744,7 +764,7 @@ switch ($method) {
 			}
 
 			echo "<tr class=rowheader><td colspan=12 align=center>
-                " . ((floatval($page) * $limit) + 1) . " to " . ((floatval($page) + 1) * $limit) . " Of " . $jlhbrs . "<br />
+                " . ((floatval($page) * $limit) + 1) . " to " . min(((floatval($page) + 1) * $limit), $jlhbrs) . " Of " . $jlhbrs . "<br />
                 <button class=mybutton onclick=cariBast(" . (floatval($page) - 1) . ");>" . $_SESSION['lang']['pref'] . "</button>
                 <button class=mybutton onclick=cariBast(" . (floatval($page) + 1) . ");>" . $_SESSION['lang']['lanjut'] . "</button>
                 </td>
@@ -756,6 +776,12 @@ switch ($method) {
 		}
 		break;
 	case 'excel':
+		$optThn       = escFilter($optThn);
+		$kdUnitCr     = escFilter($kdUnitCr);
+		$tpKaryCr     = escFilter($tpKaryCr);
+		$idKomponenCr = escFilter($idKomponenCr);
+		$idjabatan    = escFilter($idjabatan);
+		$namaKary     = escFilter($namaKary);
 		$whrExcel = '';
 
 		if ($kdUnitCr != '') {
@@ -951,8 +977,14 @@ switch ($method) {
 		}
 		break;
 	case 'delData':
-		$sdel = "delete from " . $dbname . ".sdm_5gajipokok where karyawanid='" . $_POST['karyawanId'] . "'
-                                   and idkomponen='" . $_POST['idKomponen'] . "' and tahun='" . $_POST['optThn'] . "'";
+		$delKary = escFilter($karyawanId);
+		$delKomp = escFilter($idKomponen);
+		$delThn  = escFilter($optThn);
+		if ($delKary == '' || $delKomp == '' || $delThn == '') {
+			exit("Error, data yang akan dihapus tidak lengkap");
+		}
+		$sdel = "delete from " . $dbname . ".sdm_5gajipokok where karyawanid='" . $delKary . "'
+                                   and idkomponen='" . $delKomp . "' and tahun='" . $delThn . "'";
 		try {
 			$owlPDO->exec($sdel);
 		} catch (PDOException $e) {
