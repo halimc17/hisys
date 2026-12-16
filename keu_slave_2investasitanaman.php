@@ -170,17 +170,19 @@ if($useBlokTahunan){
     $joinBlok = "left join ".$dbname.".setup_blok_tahunan bt on bt.kodeorg=d.kodeblok and bt.tahun='".$periodeDb."'
         left join ".$dbname.".setup_blok bs on bs.kodeorg=d.kodeblok";
     $tahunTanamExpr = "coalesce(bt.tahuntanam, bs.tahuntanam)";
+    $statusBlokExpr = "coalesce(nullif(trim(bt.statusblok), ''), bs.statusblok)";
     
     $strLuas = "select coalesce(bt.tahuntanam, bs.tahuntanam) as tahuntanam, 
-                       coalesce(bt.statusblok, bs.statusblok) as statusblok, 
+                       coalesce(nullif(trim(bt.statusblok), ''), bs.statusblok) as statusblok, 
                        sum(coalesce(bt.luasareaproduktif, bs.luasareaproduktif)) as luasan 
                 from ".$dbname.".setup_blok bs 
                 left join ".$dbname.".setup_blok_tahunan bt on bt.kodeorg=bs.kodeorg and bt.tahun='".$periodeDb."'
                 where substr(bs.kodeorg,1,4) in (".$whereOrgList.")
-                group by coalesce(bt.tahuntanam, bs.tahuntanam), coalesce(bt.statusblok, bs.statusblok)";
+                group by coalesce(bt.tahuntanam, bs.tahuntanam), coalesce(nullif(trim(bt.statusblok), ''), bs.statusblok)";
 }else{
     $joinBlok = "left join ".$dbname.".setup_blok bs on bs.kodeorg=d.kodeblok";
     $tahunTanamExpr = "bs.tahuntanam";
+    $statusBlokExpr = "bs.statusblok";
     
     $strLuas = "select tahuntanam, statusblok, sum(luasareaproduktif) as luasan 
                 from ".$dbname.".setup_blok 
@@ -195,6 +197,11 @@ $resLuas->setFetchMode(PDO::FETCH_ASSOC);
 while($barLuas = $resLuas->fetch()){
     $tt = intval($barLuas['tahuntanam']);
     $st = strtoupper(trim($barLuas['statusblok']));
+    if(strpos($st, 'TBM') === 0){
+        $st = 'TBM';
+    }elseif(strpos($st, 'TM') === 0){
+        $st = 'TM';
+    }
     if($tt > 0 && in_array($st, array('TBM', 'TM'))){
         if(!isset($luasanPerTahun[$st][$tt])) $luasanPerTahun[$st][$tt] = 0;
         $luasanPerTahun[$st][$tt] += floatval($barLuas['luasan']);
@@ -209,6 +216,7 @@ if(!empty($tbmSetup['kegiatan']) && !empty($tbmSetup['akun'])){
         ".$joinBlok."
         where d.tanggal<='".$akhirBulan."' and d.kodeorg in(".$whereOrgList.")
             and d.kodeblok<>'' and ".$tahunTanamExpr." is not null and ".$tahunTanamExpr.">0
+            and upper(trim(".$statusBlokExpr.")) like 'TBM%'
             and d.kodekegiatan in(".invTanamanSqlList($tbmSetup['kegiatan']).")
             and d.noakun in(".invTanamanSqlList($tbmSetup['akun']).")";
     $res = $owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
@@ -277,11 +285,13 @@ while($bar=$res->fetch()){
 }
 
 $assetTanam = array();
+$assetStatus = array();
 if(!empty($tmRawAssets)){
     $chunks = array_chunk(array_keys($tmRawAssets), 500);
     foreach($chunks as $chunk){
         if($useBlokTahunan){
-            $str = "select x.kodeasset, coalesce(bt.tahuntanam, b.tahuntanam) as tahuntanam
+            $str = "select x.kodeasset, coalesce(bt.tahuntanam, b.tahuntanam) as tahuntanam,
+                    coalesce(nullif(trim(bt.statusblok), ''), b.statusblok) as statusblok
                 from (
                     select kodeasset, max(kodeblok) as kodeblok
                     from ".$dbname.".keu_jurnaldt force index(kodeasset)
@@ -291,7 +301,7 @@ if(!empty($tmRawAssets)){
                 left join ".$dbname.".setup_blok_tahunan bt on bt.kodeorg=x.kodeblok and bt.tahun='".$periodeDb."'
                 left join ".$dbname.".setup_blok b on b.kodeorg=x.kodeblok";
         }else{
-            $str = "select x.kodeasset, b.tahuntanam
+            $str = "select x.kodeasset, b.tahuntanam, b.statusblok
                 from (
                     select kodeasset, max(kodeblok) as kodeblok
                     from ".$dbname.".keu_jurnaldt force index(kodeasset)
@@ -306,17 +316,29 @@ if(!empty($tmRawAssets)){
             if(intval($bar['tahuntanam'])>0){
                 $assetTanam[$bar['kodeasset']] = intval($bar['tahuntanam']);
             }
+            $st = strtoupper(trim($bar['statusblok']));
+            if($st!=''){
+                if(strpos($st, 'TBM') === 0){
+                    $st = 'TBM';
+                }elseif(strpos($st, 'TM') === 0){
+                    $st = 'TM';
+                }
+                $assetStatus[$bar['kodeasset']] = $st;
+            }
         }
     }
 }
 
 foreach($tmRawAssets as $bar){
-    $tahunTanam = isset($assetTanam[$bar['kodeasset']]) ? $assetTanam[$bar['kodeasset']] : 0;
-    if($tahunTanam<=0){
-        $tahunTanam = intval($bar['tahunasset']);
+    if(isset($assetStatus[$bar['kodeasset']]) && $assetStatus[$bar['kodeasset']]!='TM'){
+        continue;
     }
+    $tahunTanam = isset($assetTanam[$bar['kodeasset']]) ? $assetTanam[$bar['kodeasset']] : 0;
     if($tahunTanam<=0 && preg_match('/\bT[TA]\s*([0-9]{4})\b/i', $bar['namasset'], $match)){
         $tahunTanam = intval($match[1]);
+    }
+    if($tahunTanam<=0){
+        $tahunTanam = intval($bar['tahunasset']);
     }
     if($tahunTanam<=0) continue;
     if(!isset($tmAssets[$tahunTanam])){
