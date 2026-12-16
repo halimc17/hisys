@@ -1,3 +1,7 @@
+// tanggal + mandor data yang sedang diedit (mandor bisa di luar daftar dropdown header)
+var mutuEditTgl = '';
+var mutuEditMandor = '';
+
 function displayList() {
 	document.getElementById('karyawansch').value = '';
 	document.getElementById('tglsch').value = '';
@@ -76,6 +80,8 @@ function cancel() {
 	document.getElementById('tgl').value = '';
 	
 	setValue2('namamandor',null);
+	mutuEditTgl = '';
+	mutuEditMandor = '';
 }
 
 function html(nik, tgl) {
@@ -100,8 +106,18 @@ function html(nik, tgl) {
 }
 
 function edit(tgl, namamandor, mode) {
+	mutuEditTgl = tgl;
+	mutuEditMandor = namamandor;
+	// mandor yang tidak ada di dropdown (jabatan/lokasi/keluar) ditambahkan sementara agar header tidak kosong
+	var selMandor = document.getElementById('namamandor');
+	if (namamandor != '' && !selMandor.querySelector("option[value='" + namamandor + "']")) {
+		var opt = document.createElement('option');
+		opt.value = namamandor;
+		opt.text = namamandor + ' (di luar daftar mandor)';
+		selMandor.appendChild(opt);
+	}
 	document.getElementById('tgl').value = tgl;
-	document.getElementById('namamandor').value = namamandor;
+	selMandor.value = namamandor;
 	document.getElementById('listData').style.display = 'none';
 	document.getElementById('header').style.display = 'block';
 	if (mode == 'edit') {
@@ -349,7 +365,11 @@ function deletedetail(row,mode) {
 	kodeorg = document.getElementById('kodeorgd'+row).innerHTML;
 	tgl = document.getElementById('tgld'+row).innerHTML;
 	nik = document.getElementById('nikd'+row).innerHTML;
-	nikmandor = document.getElementById('namamandor').value;
+	if (mode == 'edit' && mutuEditMandor != '') {
+		nikmandor = mutuEditMandor;
+	} else {
+		nikmandor = document.getElementById('namamandor').value;
+	}
 	param = 'method=deletedetail';
 	param += '&kodeorg=' + kodeorg + '&tgl2=' + tgl + '&nikpemanen=' + nik + '&nik=' + nikmandor;
 	tujuan = 'kebun_slave_mutuhancakpanen.php';
@@ -365,7 +385,7 @@ function deletedetail(row,mode) {
 					if (mode != 'edit') {
 						detail();
 					} else {
-						detail('','','edit');
+						detail(mutuEditTgl, mutuEditMandor, 'edit');
 					}
 				}
 			} else {
