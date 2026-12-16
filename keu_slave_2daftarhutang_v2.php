@@ -217,7 +217,7 @@ if(!empty($akunList)){
 
 $border = ($tipe=='excel') ? 1 : 0;
 $stream = "<style>
-    .dh{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:900px}
+    .dh{border-collapse:collapse;font-family:Arial;font-size:12px;min-width:900px;width:100%}
     .dh td{border:1px solid #222;padding:4px;height:22px;vertical-align:middle}
     .dh .center{text-align:center;font-weight:bold}
     .dh .head{font-weight:bold;text-align:center;background:#fff}
