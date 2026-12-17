@@ -172,23 +172,27 @@ while ($rPo = $qPo->fetch()) {
     $datakirim[$kunci]['satuan'] = $rPo['satuan'];
 }
 
+// data tagihan (AP), satu PO bisa punya lebih dari satu invoice
 $sPo = "select * from " . $dbname . ".keu_tagihanht
-        where 1";
+        where 1 order by tanggal, noinvoice";
 $qPo=$owlPDO->query($sPo) or die(print " Gagal: ".PDOException::getMessage());
 $qPo->setFetchMode(PDO::FETCH_ASSOC);
 while ($rPo = $qPo->fetch()) {
-    $datatagih[$rPo['nopo']]['nopo'] = $rPo['nopo'];
-    $datatagih[$rPo['nopo']]['noinvoice'] = $rPo['noinvoice'];
-    $datatagih[$rPo['nopo']]['noinvoicesupplier'] = $rPo['noinvoicesupplier'];
-    $datatagih[$rPo['nopo']]['jatuhtempo'] = $rPo['jatuhtempo'];
-    $datatagih[$rPo['nopo']]['tanggal'] = $rPo['tanggal'];
+    $kuncitagih = strtoupper($rPo['nopo']);
+    $datatagih[$kuncitagih][$rPo['noinvoice']]['noinvoice'] = $rPo['noinvoice'];
+    $datatagih[$kuncitagih][$rPo['noinvoice']]['noinvoicesupplier'] = $rPo['noinvoicesupplier'];
+    $datatagih[$kuncitagih][$rPo['noinvoice']]['jatuhtempo'] = $rPo['jatuhtempo'];
+    $datatagih[$kuncitagih][$rPo['noinvoice']]['tanggal'] = $rPo['tanggal'];
 }
+
+// pemisah baris dalam satu sel (preview dan excel)
+$brsel = "<br style='mso-data-placement:same-cell'>";
 
 $where = '';
 if(!empty($stsposo1)){
     if($stsposo1=='1'){
         ##RELEASE
-        $where.=" and b.statuspo in ('2','3') and b.stat_release='1' and closed='0'";
+        $where.=" and b.statuspo in ('2','3') and b.stat_release='1' and b.closed='0'";
     }
     if($stsposo1=='2'){
         ##UNRELEASE
@@ -219,7 +223,7 @@ if ($pt1 == '') {
 }
 
 // data po
-$sPo = "SELECT a.*,b.kodesupplier, b.stat_release, b.statuspo, b.closed, b.keteranganclose, b.keterangan, b.tanggal  from " . $dbname . ".log_po_vw a LEFT JOIN log_poht b ON a.kodesupplier=b.kodesupplier 
+$sPo = "SELECT a.*,b.kodesupplier, b.stat_release, b.statuspo, b.closed, b.keteranganclose, b.keterangan, b.tanggal  from " . $dbname . ".log_po_vw a LEFT JOIN " . $dbname . ".log_poht b ON a.nopo=b.nopo 
 where a.tanggal between '" . $tanggal1 . "' 
             and '" . $tanggal2 . "' 
             and a.lokalpusat like '%" . $status1 . "%'
@@ -321,34 +325,35 @@ if (!empty($data))
         $tab.="<td align=right>" . number_format($d['totalharga']) . "</td>";
         $tab.="<td>" . (isset($namasupplier[$d['kodesupplier']]) ? $namasupplier[$d['kodesupplier']] : '') . "</td>";
 
-        if (!isset($datatagih[$d['nopo']]['noinvoice']))
-            $datatagih[$d['nopo']]['noinvoice'] = '';
-        if (!isset($datatagih[$d['nopo']]['tanggal']))
-            $datatagih[$d['nopo']]['tanggal'] = '';
-        if (!isset($datatagih[$d['nopo']]['jatuhtempo']))
-            $datatagih[$d['nopo']]['jatuhtempo'] = '';
-        if (!isset($datatagih[$d['nopo']]['noinvoicesupplier']))
-            $datatagih[$d['nopo']]['noinvoicesupplier'] = '';
-        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu']))
-            $databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu'] = '';
-        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal']))
-            $databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal'] = '';
-        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi']))
-            $databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi'] = '';
-        if (!isset($databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher']))
-            $databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher'] = '';
+        // pembayaran dan tagihan (AP), tiap invoice PO ditampilkan per baris dalam satu sel
+        $kolbayar = array('cgttu' => array(), 'tanggal' => array(), 'notransaksi' => array(), 'novoucher' => array());
+        $koltagih = array('tanggal' => array(), 'noinvoice' => array(), 'noinvoicesupplier' => array(), 'jatuhtempo' => array());
+        $kuncitagih = strtoupper($d['nopo']);
+        if (isset($datatagih[$kuncitagih])) {
+            foreach ($datatagih[$kuncitagih] as $tg) {
+                $byr = isset($databayar[$tg['noinvoice']]) ? $databayar[$tg['noinvoice']] : array();
+                $kolbayar['cgttu'][] = isset($byr['cgttu']) ? $byr['cgttu'] : '';
+                $kolbayar['tanggal'][] = isset($byr['tanggal']) ? putertanggal($byr['tanggal']) : '';
+                $kolbayar['notransaksi'][] = isset($byr['notransaksi']) ? $byr['notransaksi'] : '';
+                $kolbayar['novoucher'][] = isset($byr['novoucher']) ? $byr['novoucher'] : '';
+                $koltagih['tanggal'][] = putertanggal($tg['tanggal']);
+                $koltagih['noinvoice'][] = $tg['noinvoice'];
+                $koltagih['noinvoicesupplier'][] = $tg['noinvoicesupplier'];
+                $koltagih['jatuhtempo'][] = putertanggal($tg['jatuhtempo']);
+            }
+        }
         // pembayaran
-        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['cgttu'] . "</td>"; // syarat pembayaran (metode)
-        $tab.="<td>" . putertanggal($databayar[$datatagih[$d['nopo']]['noinvoice']]['tanggal']) . "</td>"; // tanggal bayar
-        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['notransaksi'] . "</td>"; // no transaksi kas
-        $tab.="<td>" . $databayar[$datatagih[$d['nopo']]['noinvoice']]['novoucher'] . "</td>"; // no voucher kas
+        $tab.="<td>" . implode($brsel, $kolbayar['cgttu']) . "</td>"; // syarat pembayaran (metode)
+        $tab.="<td>" . implode($brsel, $kolbayar['tanggal']) . "</td>"; // tanggal bayar
+        $tab.="<td>" . implode($brsel, $kolbayar['notransaksi']) . "</td>"; // no transaksi kas
+        $tab.="<td>" . implode($brsel, $kolbayar['novoucher']) . "</td>"; // no voucher kas
         // tagihan (AP)
-        $tab.="<td>" . putertanggal($datatagih[$d['nopo']]['tanggal']) . "</td>"; // tanggal invoice
-        $tab.="<td>" . $datatagih[$d['nopo']]['noinvoice'] . "</td>"; // no invoice
-        $tab.="<td>" . $datatagih[$d['nopo']]['noinvoicesupplier'] . "</td>"; // no invoice supplier
-        $tab.="<td>" . putertanggal($datatagih[$d['nopo']]['jatuhtempo']) . "</td>"; // tanggal jatuh tempo
+        $tab.="<td>" . implode($brsel, $koltagih['tanggal']) . "</td>"; // tanggal invoice
+        $tab.="<td>" . implode($brsel, $koltagih['noinvoice']) . "</td>"; // no invoice
+        $tab.="<td>" . implode($brsel, $koltagih['noinvoicesupplier']) . "</td>"; // no invoice supplier
+        $tab.="<td>" . implode($brsel, $koltagih['jatuhtempo']) . "</td>"; // tanggal jatuh tempo
 
-        $kunci = $d['nopo'] . $d['kodebarang'];
+        $kunci = strtoupper($d['nopo']) . $d['kodebarang'];
         if (!isset($datakirim[$kunci]['lokasi']))
             $datakirim[$kunci]['lokasi'] = '';
         if (!isset($datakirim[$kunci]['tanggal']))
