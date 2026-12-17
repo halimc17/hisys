@@ -4,6 +4,7 @@ require_once('master_validation.php');
 include('lib/nangkoelib.php');
 include_once('lib/zLib.php');
 echo open_body();
+require_once('lib/zSelect2.php');
 include('master_mainMenu.php');
 OPEN_BOX('','<span class=judul>'.strtoupper('Inventory Debit Note/Credit Note Verification').'</span>');
 $optNamaOrganisasi=makeOption($dbname, 'organisasi', 'kodeorganisasi,namaorganisasi');
@@ -17,8 +18,8 @@ while($rPeriode=$sPeriode->fetch())
     $optPeriode.="<option value=".$rPeriode['periode'].">".substr(tanggalnormal($rPeriode['periode']),1,7)."</option>";
 }
 
-$optOrg="<select id=kdOrg name=kdOrg style=\"width:150px;\" ><option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-$optOrg2="<select id=kdOrg2 name=kdOrg2 style=\"width:150px;\" ><option value=''>".$_SESSION['lang']['pilihdata']."</option>";
+$optOrg="<select class=select2 id=kdOrg name=kdOrg style=\"width:250px;\" ><option value=''>".$_SESSION['lang']['pilihdata']."</option>";
+$optOrg2="<select class=select2 id=kdOrg2 name=kdOrg2 style=\"width:250px;\" ><option value=''>".$_SESSION['lang']['pilihdata']."</option>";
 $sOrg=$owlPDO->query("select distinct kodeorganisasi from ".$dbname.".organisasi where length(kodeorganisasi)=4 order by kodeorganisasi asc ");	
 $sOrg->setFetchMode(PDO::FETCH_ASSOC);
 while($rOrg=$sOrg->fetch())
@@ -34,17 +35,20 @@ $arr2="##kdOrg2##periode2";
 ?>
 <script language=javascript src=js/zTools.js></script>
 <script language=javascript src=js/zReport.js></script>
+<script language=javascript src=js/zSelect2.js?ver=1></script>
 <script>
 function Clear1()
 {
     document.getElementById('kdOrg').value='';
     document.getElementById('periode').value='';
+    $('#kdOrg,#periode').trigger('change.select2');
     document.getElementById('printContainer').innerHTML='';
 }
 function Clear2()
 {
     document.getElementById('kdOrg2').value='';
     document.getElementById('periode2').value='';
+    $('#kdOrg2,#periode2').trigger('change.select2');
     document.getElementById('printContainer2').innerHTML='';
 }
 </script>
@@ -57,7 +61,7 @@ $frm[0].="<fieldset>
 <legend><b>Mutasi Checker</b></legend>
 <table cellspacing=1 border=0>
 <tr><td><label>".$_SESSION['lang']['kodeorg']."</label></td><td>".$optOrg."</td></tr>
-<tr><td><label>".$_SESSION['lang']['periode']."</label></td><td><select id='periode' style=\"width:150px\">".$optPeriode."</select></td></tr>
+<tr><td><label>".$_SESSION['lang']['periode']."</label></td><td><select class=select2 id='periode' style=\"width:250px\">".$optPeriode."</select></td></tr>
 
 <tr height=20><td colspan=2>&nbsp;</td></tr>
 <tr><td colspan=2>
@@ -75,7 +79,7 @@ $frm[1].="<fieldset>
 <legend><b>Material Checker</b></legend>
 <table cellspacing=1 border=0>
 <tr><td><label>".$_SESSION['lang']['kodeorg']."</label></td><td>".$optOrg2."</td></tr>
-<tr><td><label>".$_SESSION['lang']['periode']."</label></td><td><select id='periode2' style=\"width:150px\">".$optPeriode."</select></td></tr>
+<tr><td><label>".$_SESSION['lang']['periode']."</label></td><td><select class=select2 id='periode2' style=\"width:250px\">".$optPeriode."</select></td></tr>
 
 <tr height=20><td colspan=2>&nbsp;</td></tr>
 <tr><td colspan=2>

@@ -6,9 +6,9 @@ require_once('lib/zLib.php');
 require_once('lib/fpdf.php');
 require_once('lib/terbilang.php');
 
-$proses=$_GET['proses'];
-$_POST['kdOrg2']==''?$kodeorg=$_GET['kdOrg2']:$kodeorg=$_POST['kdOrg2'];
-$_POST['periode2']==''?$periode=$_GET['periode2']:$periode=$_POST['periode2'];
+$proses=isset($_GET['proses'])?$_GET['proses']:'';
+$kodeorg=!empty($_POST['kdOrg2'])?$_POST['kdOrg2']:(isset($_GET['kdOrg2'])?$_GET['kdOrg2']:'');
+$periode=!empty($_POST['periode2'])?$_POST['periode2']:(isset($_GET['periode2'])?$_GET['periode2']:'');
 
 $optNm=makeOption($dbname, 'organisasi', 'kodeorganisasi,namaorganisasi');
 
@@ -16,6 +16,23 @@ if($periode==''||$kodeorg=='')
 {
     exit("Error:Field Tidak Boleh Kosong");
 }
+if(!is_string($kodeorg)||!is_string($periode)||!preg_match('/^[A-Za-z0-9]{4}$/',$kodeorg)||!preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/',$periode))
+{
+    exit("Error:Kode Organisasi atau Periode tidak valid");
+}
+
+// akun hubungan antar unit: 121 & 122 piutang, 218 utang (dipakai sisi penerima)
+$akunRK="('121','122','218')";
+$kamusakun=array();
+$data=array();
+$datakey=array();
+$datasum=array();
+$kosong=array();
+foreach(array('sou','tar') as $sisi){
+    foreach(array('nojurnal','periode','noakun','noreferensi','kodebarang','tipetransaksi') as $kolom) $kosong[$sisi.'_'.$kolom]='';
+    $kosong[$sisi.'_jumlah']=0;
+}
+$tab='';
 
 if($_GET['proses']=='excel')
 {
@@ -34,15 +51,17 @@ else
 }
 
 // kamus akun
-$sakun=$owlPDO->query("select noakun, namaakun from ".$dbname.".keu_5akun  where substr(noakun,1,3) in ('121', '122')");
+$sakun=$owlPDO->query("select noakun, namaakun from ".$dbname.".keu_5akun  where substr(noakun,1,3) in ".$akunRK."");
 $sakun->setFetchMode(PDO::FETCH_ASSOC);
 while($rakun=$sakun->fetch()){    
     $kamusakun[$rakun['noakun']]=$rakun['namaakun'];    
 }
 // cari notransaksi pemakaian unit lain
-$ssumber=$owlPDO->query("select noreferensi from ".$dbname.".keu_jurnaldt
-    where tanggal like '".$periode."%' and substr(noakun,1,3) in ('121', '122') and substr(noreferensi,16,4) = '".$kodeorg."' and substr(noreferensi,16,4) != kodeorg
-    order by noreferensi");
+$ssumber=$owlPDO->query("select distinct a.noreferensi from ".$dbname.".keu_jurnaldt a
+    join ".$dbname.".log_transaksiht b on a.noreferensi=b.notransaksi
+    where a.tanggal >= '".$periode."-01' and a.tanggal < '".date('Y-m-d',strtotime($periode.'-01 +1 month'))."' and substr(a.noakun,1,3) in ".$akunRK."
+    and b.tipetransaksi not in ('3', '7') and substr(b.kodegudang,1,4) = '".$kodeorg."' and a.kodeorg != '".$kodeorg."'
+    order by a.noreferensi");
 $notrantu="(";
 $ssumber->setFetchMode(PDO::FETCH_ASSOC);
 while($rsumber=$ssumber->fetch()){    
@@ -54,13 +73,14 @@ if($notrantu==')')$notrantu="('')";
 // cari nojurnal tujuan yang sudah masuk jurnal
 $stujuan=$owlPDO->query("select a.nojurnal, substr(a.tanggal,1,7) as periode, a.noakun, a.noreferensi, a.jumlah, a.kodebarang, b.tipetransaksi, b.notransaksireferensi, b.kodegudang, b.gudangx from ".$dbname.".keu_jurnaldt a
     left join ".$dbname.".log_transaksiht b on a.noreferensi=b.notransaksi
-    where substr(a.noakun,1,3) in ('121', '122') and a.noreferensi in ".$notrantu." ");
+    where substr(a.noakun,1,3) in ".$akunRK." and a.noreferensi in ".$notrantu." and a.noreferensi<>''");
 $stujuan->setFetchMode(PDO::FETCH_ASSOC);
 while($rtujuan=$stujuan->fetch()){    
     $key=$rtujuan['noreferensi'].$rtujuan['kodebarang'];
     $datakey[$key]=$key;
+    if(!isset($data[$key])) $data[$key]=$kosong;
     
-    if(substr($rtujuan['nojurnal'],9,4)==substr($rtujuan['noreferensi'],15,4)){
+    if(substr($rtujuan['nojurnal'],9,4)==substr($rtujuan['kodegudang'],0,4)){
         $data[$key]['sou_nojurnal'].=$rtujuan['nojurnal'].'</br>';
         $data[$key]['sou_periode']=$rtujuan['periode'];
         $data[$key]['sou_noakun']=$rtujuan['noakun'];
@@ -92,7 +112,6 @@ while($rremove=$sremove->fetch()){
 }
 
 //get data klo bukan pdf
-$tab='';
 if($_GET['proses']!='pdf')
 {
     $tab.="<table cellpadding=1 cellspacing=1 border=".$brdr." class=sortable><thead>";
@@ -118,11 +137,13 @@ if($_GET['proses']!='pdf')
 
     $tab.="</tr></thead><tbody>";
             
+    $jmlbaris=0;
     if(!empty($datakey))foreach($datakey as $key){        
         $sou_org=substr($data[$key]['sou_nojurnal'],9,4);
         $tar_org=substr($data[$key]['tar_nojurnal'],9,4);
         
         $orgkey=$sou_org.$tar_org.$data[$key]['sou_periode'].$data[$key]['tar_periode'];
+        if(!isset($datasum[$orgkey])) $datasum[$orgkey]=array('sou_jumlah'=>0,'tar_jumlah'=>0);
         $datasum[$orgkey]['transaksi']=$sou_org.' - '.$tar_org;
         $datasum[$orgkey]['periode']=$data[$key]['sou_periode'].' - '.$data[$key]['tar_periode'];     
         $selisih=$data[$key]['sou_jumlah']+$data[$key]['tar_jumlah'];  
@@ -137,7 +158,7 @@ if($_GET['proses']!='pdf')
             $datasum[$orgkey]['merah']="";
         }
         
-        if($selisih<=1){
+        if(abs($selisih)<=1){
             $warnamerah2="";
         }else{
             $warnamerah2=" bgcolor=pink";
@@ -146,26 +167,27 @@ if($_GET['proses']!='pdf')
         if((abs($selisih)<=1)&&($data[$key]['sou_periode']==$data[$key]['tar_periode'])){
             unset($data[$key]);
         }else{
+            $jmlbaris++;
             $tab.="<tr class=rowcontent>";
             $tab.="<td>".$data[$key]['sou_noreferensi']."</td>";
             $tab.="<td align=center>".$data[$key]['sou_tipetransaksi']."</td>";
             $tab.="<td align=center>".$data[$key]['sou_kodebarang']."</td>";
             $tab.="<td>".$data[$key]['sou_nojurnal']."</td>";
             $tab.="<td".$warnamerah.">".substr(tanggalnormal($data[$key]['sou_periode']),1,7)."</td>";
-            $tab.="<td>".$data[$key]['sou_noakun']." - ".$kamusakun[$data[$key]['sou_noakun']]."</td>";
+            $tab.="<td>".$data[$key]['sou_noakun']." - ".(isset($kamusakun[$data[$key]['sou_noakun']])?$kamusakun[$data[$key]['sou_noakun']]:'')."</td>";
             $tab.="<td".$warnamerah2." align=right>".number_format($data[$key]['sou_jumlah'])."</td>";
             $tab.="<td>".$data[$key]['tar_noreferensi']."</td>";
             $tab.="<td align=center>".$data[$key]['tar_tipetransaksi']."</td>";
             $tab.="<td align=center>".$data[$key]['tar_kodebarang']."</td>";
             $tab.="<td>".$data[$key]['tar_nojurnal']."</td>";
             $tab.="<td".$warnamerah.">".substr(tanggalnormal($data[$key]['tar_periode']),1,7)."</td>";
-            $tab.="<td>".$data[$key]['tar_noakun']." - ".$kamusakun[$data[$key]['tar_noakun']]."</td>";
+            $tab.="<td>".$data[$key]['tar_noakun']." - ".(isset($kamusakun[$data[$key]['tar_noakun']])?$kamusakun[$data[$key]['tar_noakun']]:'')."</td>";
             $tab.="<td".$warnamerah2." align=right>".number_format($data[$key]['tar_jumlah'])."</td>";
             $tab.="</tr>";
         }
         
     }         
-    if(empty($data)){
+    if($jmlbaris==0){
         $tab.="<tr class=rowcontent align=center><td colspan=14>".$_SESSION['lang']['tidakditemukan']."</td></tr>";
     }
     $tab.="</tbody></table>";
