@@ -30,11 +30,11 @@ if($param=='JOURNAL'){
         header("Content-type: application/vnd.ms-excel");
         header("Content-disposition: attachment; filename=expamplejournalhistory.csv");
         echo "nojurnal,tanggal,nourut,noakun,keterangan,jumlah,matauang,kurs,kodeorg,kodekegiatan,kodeasset,kodebarang,nik,kodecustomer,kodesupplier,noreferensi,kodevhc,kodeblok,revisi,kodesegment\n";
-        echo "20130631/SOGE/HIS/001,2013-06-31,1,0,Histori hutang spl,1000000,IDR,1,SOGE,,,,,,,,,,0,0000000001\n";
-        echo "20130631/SOGE/HIS/001,2013-06-31,2,2111101,Histori hutang spl,-300000,IDR,1,SOGE,,,,,,S001000001,,,,0,0000000001\n";
-        echo "20130631/SOGE/HIS/001,2013-06-31,3,2111101,Histori hutang spl,-200000,IDR,1,SOGE,,,,,,S001000079,,,,0,0000000001\n";
-        echo "20130631/SOGE/HIS/001,2013-06-31,4,2111101,Histori hutang spl,-250000,IDR,1,SOGE,,,,,,S001000602,,,,0,0000000001\n";
-        echo "20130631/SOGE/HIS/001,2013-06-31,5,2111101,Histori hutang spl,-250000,IDR,1,SOGE,,,,,,S001000101,,,,0,0000000001\n";
+        echo "20130631/SOGE/HIS/001,2013-06-30,1,0,Histori hutang spl,1000000,IDR,1,SOGE,,,,,,,,,,0,0000000001\n";
+        echo "20130631/SOGE/HIS/001,2013-06-30,2,2111101,Histori hutang spl,-300000,IDR,1,SOGE,,,,,,S001000001,,,,0,0000000001\n";
+        echo "20130631/SOGE/HIS/001,2013-06-30,3,2111101,Histori hutang spl,-200000,IDR,1,SOGE,,,,,,S001000079,,,,0,0000000001\n";
+        echo "20130631/SOGE/HIS/001,2013-06-30,4,2111101,Histori hutang spl,-250000,IDR,1,SOGE,,,,,,S001000602,,,,0,0000000001\n";
+        echo "20130631/SOGE/HIS/001,2013-06-30,5,2111101,Histori hutang spl,-250000,IDR,1,SOGE,,,,,,S001000101,,,,0,0000000001\n";
         exit();        
 }
 if($param=='INV'){ 
@@ -59,20 +59,9 @@ if($param=='PO'){
         header("Pragma: must-revalidate");
         header("Content-type: application/vnd.ms-excel");
         header("Content-disposition: attachment; filename=listpomanual.csv");
-            echo "nopo,kodeorg,tanggal,kodesupplier,matauang,kurs,diskonpersen,nilaidiskon,ppn,subtotal,nilaipo,kodebarang,satuan,jumlahpesan,hargasatuan\n";
-            echo "612/08/2013/PO/MA/NFS,NFS,2013-08-02,S001110341,IDR,1,0,0,50650,506500,557150,32102901,ROLL,1,270000\n";
-            echo "612/08/2013/PO/MA/NFS,,,,,,,,,,,32102902,PCS,2,20000\n";
-            echo "612/08/2013/PO/MA/NFS,,,,,,,,,,,32103182,PCS,2,5500\n";
-            echo "612/08/2013/PO/MA/NFS,,,,,,,,,,,32201055,PCS,7,26500\n";
-            echo "987/12/2012/PO/MA/NFS,NFS,2012-12-17,S001110070,IDR,1,0,0,0,25720000,25720000,37701061,BUKU,120,29000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701269,BUKU,120,10000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701270,BUKU,120,10000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701271,LEMBAR,500,2600\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701272,BUKU,1200,5000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701273,BUKU,240,11000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701274,BUKU,120,11000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701275,BUKU,120,14000\n";
-            echo "987/12/2012/PO/MA/NFS,,,,,,,,,,,37701276,BUKU,300,23000\n";
+            echo "nopo,kodeunit,kodeorg,tipepo,lokalpusat,tanggal,kodesupplier,tipesub,rekening,syaratbayar,idfranco,idfrancoinvc,deliverytime,purchaser,matauang,kurs,diskonpersen,persenppn,jenispph,persenpph,pbbkb,subtotal,nilaidiskon,ppn,nilaipph,nilaipo,uraian,nopp,kodebarang,satuan,jumlahpesan,hargasatuan,ongkangkut,catatan\n";
+            echo "612/12/2026/PO/PPPE/PPP,PPPE,,PO,,2026-12-01,S202407002,,,30,,,,,IDR,,,11,,,,,,,,,,,34301001,,1,270000,,\n";
+            echo "612/12/2026/PO/PPPE/PPP,,,,,,,,,,,,,,,,,,,,,,,,,,,,34301002,,2,20000,,\n";
             exit();        
 }
 if($param=='ABSENSI'){ 
@@ -147,10 +136,10 @@ if($param=='GAPOK'){
         header("Content-type: application/vnd.ms-excel");
         header("Content-disposition: attachment; filename=examplegapok.csv");
         echo "tahun,nik,idkomponen,jumlah\n";
-        echo "2019,8,1,5000000\n";
-        echo "2019,1,1,7000000\n";
-        echo "2019,2,1,8000000\n";
-        echo "2019,3,1,9000000\n";
+        echo "2026-12,8,1,5000000\n";
+        echo "2026-12,1,1,7000000\n";
+        echo "2026-12,2,1,8000000\n";
+        echo "2026-12,3,1,9000000\n";
         exit();
 }
 if($param=='PTKP'){ 

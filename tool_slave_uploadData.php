@@ -3,11 +3,17 @@ require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 require_once('config/connection.php');
+require_once('lib/toolUpload.php');
 
 $pemisah = $_POST['pemisah'];
 $jenisdata = $_POST['jenisdata'];
 $intltiket = checkPostGet('intltiket', '');
 $path = 'tempExcel';
+
+# ACCBAL, JOURNAL, INV, PO hanya lewat menu Administrator > Tools (tool_slave_uploadsetup.php), yang tidak menghapus data lama
+if (in_array($jenisdata, array('ACCBAL', 'JOURNAL', 'INV', 'PO'), true)) {
+  exit('Warning : Upload data ini lewat menu Administrator > Tools, tab Upload.');
+}
 
 if (is_dir($path)) {
   writeFile($path, $pemisah);
@@ -30,6 +36,11 @@ function writeFile($path, $pemisah)
   $ext = $ext[count($ext) - 1];
   $ext = strtolower($ext);
 
+  if (in_array($jenisdata, array('GAPOK', 'PTKP'), true)) {
+    simpanDataAwal($ext, $pemisah);
+    return;
+  }
+
   if ($ext == 'csv') {
     $path = $dir . "/" . date('ymd') . "." . $ext;
     @unlink($path);
@@ -44,6 +55,47 @@ function writeFile($path, $pemisah)
     }
   } else {
     echo "<script>alert('Filetype not support');</script>";
+  }
+}
+
+# Gaji pokok dan status pajak dari menu SDM: semua baris tersimpan atau tidak sama sekali.
+# exit() di tengah simpanData() menutup koneksi sehingga transaksi yang belum di-commit dibatalkan.
+function simpanDataAwal($ext, $pemisah)
+{
+  global $jenisdata;
+  global $owlPDO;
+
+  if ($ext != 'csv' and $ext != 'xlsx') {
+    exit('Error: Format file harus .csv atau .xlsx');
+  }
+  if ($_FILES['filex']['error'] != 0 or !is_uploaded_file($_FILES['filex']['tmp_name']) or $_FILES['filex']['size'] > TUP_MAKS_FILE) {
+    exit('Error: File gagal dikirim atau lebih dari 10 MB');
+  }
+  try {
+    $x = tup_baca_data($_FILES['filex']['tmp_name'], $ext, $jenisdata, $pemisah, $nomor);
+    if (count($x) < 2) {
+      exit('Error: File tidak berisi data');
+    }
+    foreach ($x as $n => $arr) {
+      foreach ($arr as $i => $val) {
+        # judul kolom dipakai sebagai nama kolom, nilainya masuk ke teks SQL
+        $x[$n][$i] = $n == 0 ? preg_replace('/[^a-z0-9_]/', '', $val) : addslashes($val);
+      }
+    }
+    $owlPDO->beginTransaction();
+    simpanData($x, $jenisdata);
+    $owlPDO->commit();
+  } catch (TupException $e) {
+    if ($owlPDO->inTransaction()) {
+      $owlPDO->rollBack();
+    }
+    exit('Error: ' . tup_h($e->getMessage()));
+  } catch (Exception $e) {
+    if ($owlPDO->inTransaction()) {
+      $owlPDO->rollBack();
+    }
+    error_log('tool_slave_uploadData ' . $jenisdata . ': ' . $e->getMessage());
+    exit('Error: Terjadi kesalahan database, tidak ada data yang disimpan. Silakan hubungi tim IT.');
   }
 }
 
@@ -107,6 +159,7 @@ function simpanData($x, $jenisdata)
       echo "Notice : Data sudah berhasil diupload.";
       break;
     case 'ACCBAL':
+      $akunbermasalah = array();
       #ambil noakun
       $str = $owlPDO->query("select noakun from " . $dbname . ".keu_5akun where length(noakun)=7");
       $str->setFetchMode(PDO::FETCH_OBJ);
@@ -340,6 +393,8 @@ function simpanData($x, $jenisdata)
     #===========================================================end  kurs ======================================================
 
     case 'JOURNAL':
+      $akunbermasalah = $nikbermasalah = $kegiatanbermasalah = $supplierbermasalah = $custommerbermasalah = $blokbermasalah = array();
+      $total = $tt = 0;
       #ambil noakun
       $str = $owlPDO->query("select noakun from " . $dbname . ".keu_5akun where length(noakun)=7");
       $str->setFetchMode(PDO::FETCH_OBJ);
@@ -593,6 +648,7 @@ function simpanData($x, $jenisdata)
     #===========================================================end  prevbal ======================================================             
     #==============================BEGIN MATERIAL
     case 'INV':
+      $arrkodemasalah = $hargamasalah = $qtymasalah = array();
 
       #ambil  blok
       $str = $owlPDO->query("select kodebarang  from " . $dbname . ".log_5masterbarang");
@@ -750,215 +806,6 @@ function simpanData($x, $jenisdata)
       }
       break;
     #====================================================END INV  ================================================ 
-    case 'PO':
-      #ambil  supplier
-      $str = "select supplierid from " . $dbname . ".log_5supplier";
-      $res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
-      $res->setFetchMode(PDO::FETCH_OBJ);
-      while ($bar = $res->fetch()) {
-        $supplier[] = $bar->supplierid;
-      }
-      #ambil  kodeorganisasi
-      $str = $owlPDO->query("select kodeorganisasi from " . $dbname . ".organisasi where tipe='PT'");
-      $str->setFetchMode(PDO::FETCH_OBJ);
-      while ($bar = $str->fetch()) {
-        $kodept[] = $bar->kodeorganisasi;
-      }
-      #ambil  kodeorganisasi
-      $str = $owlPDO->query("select kodebarang from " . $dbname . ".log_5masterbarang");
-      $str->setFetchMode(PDO::FETCH_OBJ);
-      while ($bar = $str->fetch()) {
-        $kdbarang[] = $bar->kodebarang;
-      }
-      foreach ($x as $key => $arr) {
-        if ($key == 0) {
-          continue;
-        } else {
-          foreach ($arr as $ids => $rinc) {
-            if ($header[$ids] == 'kodeorg' and strlen($rinc) != 3) {
-              exit("Error: some data on kodeorg not " . $x[$key][$ids] . "___" . $ids . "__" . $key . " valid (line " . $key . ")");
-            }
-            if ($header[$ids] == 'matauang') {
-              if (trim($rinc) == '') {
-                exit("Error: some data on currency not valid (line " . $key . ")");
-              }
-            }
-            if ($header[$ids] == 'kodesupplier') {
-              $supplierbermasalah[$rinc] = $rinc;
-              foreach ($supplier as $bb => $cc) {
-                if ($cc == $rinc)
-                  unset($supplierbermasalah[$rinc]);
-              }
-            }
-            if ($header[$ids] == 'kodeorg') {
-              #periksa kodeblok yang disubmit
-              $kdptbermasalah[$rinc] = $rinc;
-              foreach ($kodept as $bb => $cc) {
-                if ($cc == $rinc)
-                  unset($kdptbermasalah[$rinc]);
-              }
-            }
-            if ($header[$ids] == 'kodebarang'   and trim($rinc) != '') {
-              $kdbarangbermasalah[$rinc] = $rinc;
-              foreach ($kdbarang as $bb => $cc) {
-                if ($cc == $rinc)
-                  unset($kdbarangbermasalah[$rinc]);
-              }
-            }
-            if ($header[$ids] == 'kurs') {
-              if (trim($rinc) == '')
-                $x[$key][$ids] = 1;
-            }
-            if ($header[$ids] == 'tanggal') {
-              $rinc = str_replace('-', '', $rinc);
-              if (strlen($rinc) != 8) {
-                exit("Error: some data on date not valid (line " . $key . ":" . $rinc . ")");
-              } else if (substr($rinc, 0, 4) < '2000') {
-                exit("Error: date not valid (line " . $key . ")");
-              }
-            }
-          }
-        }
-      }
-      if (count($supplierbermasalah) > 0) {
-        echo "The following supplier/contractor code on were not defined:<br>";
-        echo "<pre>";
-        print_r($supplierbermasalah);
-        echo "</pre>";
-        exit();
-      }
-      if (count($kdptbermasalah) > 0) {
-        echo "The following company code were not defined:<br>";
-        echo "<pre>";
-        print_r($kdptbermasalah);
-        echo "</pre>";
-        exit();
-      }
-      if (count($kdbarangbermasalah) > 0) {
-        echo "The following material code were not defined:<br>";
-        echo "<pre>";
-        print_r($kdbarangbermasalah);
-        echo "</pre>";
-        exit();
-      }
-
-      $jmhrBrs = count($x[0]);
-      $jmlhRow = count($x);
-
-      $aer = 0;
-      foreach ($x[0] as $lstDt => $lstNama) {
-        if ($aer == 0) {
-          $sinsHed .= "insert into " . $dbname . ".log_poht (`" . trim($lstNama) . "`";
-          $aet = 0;
-          $nopo = $lstNama;
-        } else {
-          if ($aer < 11) {
-            $sinsHed .= ",`" . trim($lstNama) . "`";
-          } else {
-            if ($aet == 0) {
-              $sinsHed .= ",`statuspo`,`stat_release`,`lokalpusat`) values ";
-              $sInsDet .= "insert into " . $dbname . ".log_podt (`" . trim($nopo) . "`,`" . trim($lstNama) . "`";
-            } else {
-              if ($aet < 4) {
-                $sInsDet .= ",`" . trim($lstNama) . "`";
-              }
-            }
-            $aet++;
-          }
-        }
-        if ($aer < 11) {
-          $aer++;
-        }
-        if ($aet == 4) {
-          $sInsDet .= ",`harganormal`,`hargasbldiskon`)  ";
-        }
-      }
-
-      for ($aerto = 1; $aerto < $jmlhRow; $aerto++) {
-        if ($nopohead != $x[$aerto][0]) {
-          $nopohead = "";
-          $headUtm = "";
-          $headUtm .= $sinsHed;
-          $nopohead = $x[$aerto][0];
-          $scek = $owlPDO->query("select * from " . $dbname . ".log_poht where nopo='" . $nopohead . "'");
-          $scek->setFetchMode(PDO::FETCH_OBJ);
-          $numrows = owlBaris($scek);
-          if ($numrows < 1) {
-            $headUtm .= "('" . trim($x[$aerto][0]) . "','" . trim($x[$aerto][1]) . "','" . trim($x[$aerto][2]) . "','" . trim($x[$aerto][3]) . "','" . trim($x[$aerto][4]) . "','" . trim($x[$aerto][5]) . "','" . trim($x[$aerto][6]) . "','" . trim($x[$aerto][7]) . "','" . trim($x[$aerto][8]) . "','" . trim($x[$aerto][9]) . "','" . trim($x[$aerto][10]) . "','2','1','" . trim($x[$aerto][15]) . "')";
-            $tes = $owlPDO->exec($headUtm);
-            if (!$tes) {
-              exit("error:\n" . $headUtm . "__l");
-            } else {
-              $detData = "";
-              $detData .= $sInsDet . " values ";
-              $hrgdis[$aerto] = trim($x[$aerto][14]);
-              if (intval($x[$aerto][6]) != 0) {
-                $hrgdis[$aerto] = floatval($x[$aerto][14]) - (floatval($x[$aerto][14]) * (floatval($x[$aerto][6]) / 100));
-              }
-              $sDelDt = "delete from " . $dbname . ".log_podt where nopo='" . trim($x[$aerto][0]) . "' and kodebarang='" . trim($x[$aerto][11]) . "'";
-              $tes = $owlPDO->exec($sDelDt);
-              if ($tes) {
-                $detData .= "('" . trim($x[$aerto][0]) . "','" . trim($x[$aerto][11]) . "','" . trim($x[$aerto][12]) . "','" . trim($x[$aerto][13]) . "','" . $hrgdis[$aerto] . "','" . $hrgdis[$aerto] . "','" . trim($x[$aerto][14]) . "')";
-                $tes = $owlPDO->exec($detData);
-                if (!$tes) {
-                  exit("error:\n" . $detData . "__uatas");
-                } else {
-                  echo "Uploaded";
-                }
-              }
-            }
-          } else {
-            $sdel = "delete from " . $dbname . ".log_poht where nopo='" . $x[$aerto][0] . "'";
-            $tes = $owlPDO->exec($sdel);
-            if ($tes) {
-              $headUtm .= "('" . trim($x[$aerto][0]) . "','" . trim($x[$aerto][1]) . "','" . trim($x[$aerto][2]) . "','" . trim($x[$aerto][3]) . "','" . trim($x[$aerto][4]) . "','" . trim($x[$aerto][5]) . "','" . trim($x[$aerto][6]) . "','" . trim($x[$aerto][7]) . "','" . trim($x[$aerto][8]) . "','" . trim($x[$aerto][9]) . "','" . trim($x[$aerto][10]) . "','2','1','" . trim($x[$aerto][15]) . "')";
-              $tes = $owlPDO->exec($headUtm);
-              if (!$tes) {
-                exit("error:\n" . $headUtm . "__s");
-              } else {
-                $detData = "";
-                $detData .= $sInsDet . " values ";
-                $hrgdis[$aerto] = trim($x[$aerto][14]);
-                if (intval($x[$aerto][6]) != 0) {
-                  $hrgdis[$aerto] = floatval($x[$aerto][14]) - (floatval($x[$aerto][14]) * (floatval($x[$aerto][6]) / 100));
-                }
-                $sDelDt = "delete from " . $dbname . ".log_podt where nopo='" . trim($x[$aerto][0]) . "' and kodebarang='" . trim($x[$aerto][11]) . "'";
-                $tes = $owlPDO->exec($sDelDt);
-                if ($tes) {
-                  $detData .= "('" . trim($x[$aerto][0]) . "','" . trim($x[$aerto][11]) . "','" . trim($x[$aerto][12]) . "','" . trim($x[$aerto][13]) . "','" . $hrgdis[$aerto] . "','" . $hrgdis[$aerto] . "','" . trim($x[$aerto][14]) . "')";
-                  $tes = $owlPDO->exec($detData);
-                  if (!$tes) {
-                    exit("error:\n" . $detData . "__t");
-                  } else {
-                    echo "Uploaded";
-                  }
-                }
-              }
-            }
-          }
-        } else {
-          $detData = "";
-          $detData .= $sInsDet . " values ";
-          $hrgdis[$aerto] = trim($x[$aerto][14]);
-          if (intval($x[$aerto][6]) != 0) {
-            $hrgdis[$aerto] = floatval($x[$aerto][14]) - (floatval($x[$aerto][14]) * (floatval($x[$aerto][6]) / 100));
-          }
-          $sDelDt = "delete from " . $dbname . ".log_podt where nopo='" . trim($x[$aerto][0]) . "' and kodebarang='" . trim($x[$aerto][11]) . "'";
-          $tes = $owlPDO->exec($sDelDt);
-          if ($tes) {
-            $detData .= "('" . trim($x[$aerto][0]) . "','" . trim($x[$aerto][11]) . "','" . trim($x[$aerto][12]) . "','" . trim($x[$aerto][13]) . "','" . $hrgdis[$aerto] . "','" . $hrgdis[$aerto] . "','" . trim($x[$aerto][14]) . "')";
-            $tes = $owlPDO->exec($detData);
-            if (!$tes) {
-              exit("error:\n" . $detData . "__u1");
-            } else {
-              echo "Uploaded";
-            }
-          }
-        }
-      }
-
-      break;
-    #  ====================================================END PO=====================================
 
 
     #====================================================START ABSENSI================================================ 
@@ -1689,6 +1536,10 @@ function simpanData($x, $jenisdata)
           exit("Warning : Karyawan dengan nik : " . $x[$row][1] . " tidak ada. [cek pada baris " . $rowerr . "] ");
         }
 
+        if (!preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $x[$row][0])) {
+          exit("Warning : Periode " . tup_h($x[$row][0]) . " harus berbentuk YYYY-MM, contoh 2026-12. [cek pada baris " . $rowerr . "] ");
+        }
+
         #delete
         $str = "delete from " . $dbname . ".sdm_5gajipokok where tahun='" . $x[$row][0] . "' and karyawanid='" . $karid[$x[$row][1]] . "' and idkomponen='" . $x[$row][2] . "'";
         try {
@@ -1700,8 +1551,8 @@ function simpanData($x, $jenisdata)
 
 
         #insert
-        $str = "insert into " . $dbname . ".sdm_5gajipokok (tahun,karyawanid,idkomponen,jumlah) values";
-        $str .= " ('" . $x[$row][0] . "','" . $karid[$x[$row][1]] . "','" . $x[$row][2] . "','" . $x[$row][3] . "')";
+        $str = "insert into " . $dbname . ".sdm_5gajipokok (tahun,karyawanid,idkomponen,jumlah,kodeorg,updateby) values";
+        $str .= " ('" . $x[$row][0] . "','" . $karid[$x[$row][1]] . "','" . $x[$row][2] . "','" . $x[$row][3] . "','" . $loktgs[$x[$row][1]] . "','" . $_SESSION['standard']['userid'] . "')";
         try {
           $owlPDO->exec($str);
         } catch (PDOException $e) {
@@ -1710,6 +1561,7 @@ function simpanData($x, $jenisdata)
         }
       }
 
+      echo "Notice: Data berhasil diupload";
       break;
 
     case 'PTKP':

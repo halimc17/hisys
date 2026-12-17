@@ -3,9 +3,12 @@ require_once('master_validation.php');
 include('lib/nangkoelib.php');
 echo open_body();
 require_once('lib/zSelect2.php');
+require_once('lib/zLib.php');
+require_once('lib/toolUpload.php');
 ?>
 <script language=javascript src=js/zTools.js></script>
 <script language=javascript1.2 src='js/tool_admin.js?v=<?php echo time(); ?>'></script>
+<script language=javascript1.2 src='js/tool_uploadsetup.js?v=<?php echo time(); ?>'></script>
 <?
 
 $arr = "##listTransaksi##pilUn_1##unitId##method";
@@ -229,45 +232,118 @@ $frm[0] .= "</div></fieldset></td></tr></table>";
 $frm[1] = '';
 if ($_SESSION['empl']['bagian'] == "IT" || $_SESSION['empl']['bagian'] == "BOD") {
 
-	$frm[1] .= "<fieldset><legend>Choose data type:</legend>
-                      <span>Data type:<select id=udatatype onclick=getFormUplaod(this.options[this.selectedIndex].value)>
-                                                    <option value=''>Please choose..</option>
-                                                    <option value='ACCBAL'>ACCBAL:Previous Accounting Balance</option>
-                                                    <option value='JOURNAL'>JOURNAL:Journal regarding transaction history</option>
-                                                    <option value='INV'>INV:Previuous inventory balance</option>
-                                                    <option value='PO'>PO:Outstanding PO</option>
-                                                    <option value='GAPOK'>GAPOK:Basic Salary</option>
-                                                    <option value='PTKP'>PTKP:Tax Status</option>
-                                                    </select>
-                     </fieldset>                               
-                    <fieldset><legend>Form</legend>
-                     <div id=uForm style='display:none'>
-                     	
-                                         <span id=sample></span><br><br>
-                                         (File type support only CSV).
-                                        <form id=frm name=frm enctype=multipart/form-data method=post action=tool_slave_uploadData.php target=frame>	
-                                        <input type=hidden name=jenisdata id=jenisdata value=''>
-                                        <input type=hidden name=MAX_FILE_SIZE value=1024000>
-                                        File:<input name=filex type=file id=filex size=25 class=mybutton>
-                                        Field separated by<select name=pemisah>
-                                        <option value=','>, (comma)</option>
-                                        <option value=';'>; (semicolon)</option>
-                                        <option value=':'>: (two dots)</option>
-                                        <option value='/'>/ (slash)</option>
-                                        </select>
-                                        <input type=button class=mybutton  value=" . $_SESSION['lang']['save'] . " title='Submit this File' onclick=submitFile()>
-                                    </form>
- 
-                                    <iframe frameborder=0 width=800px height=200px name=frame>
-                                    </iframe>
-                     </div>
-                    </fieldset>";
+	$infoUpload = tup_info();
+	$grup = array();
+	foreach ($infoUpload as $kode => $j) {
+		$grup[$j['grup']][] = "<option value='" . $kode . "'>" . tup_h($j['nama']) . "</option>";
+	}
+	$optJenisUpload = "<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>";
+	foreach ($grup as $namagrup => $isigrup) {
+		$optJenisUpload .= "<optgroup label='" . tup_h($namagrup) . "'>" . implode('', $isigrup) . "</optgroup>";
+	}
+	# PT dan unit yang boleh diakses user
+	$unitUpload = array();
+	$optPTUpload = "<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>";
+	foreach (tup_ambil("select u.kodeorganisasi,u.namaorganisasi,u.induk,p.namaorganisasi as namapt from organisasi u join organisasi p on p.kodeorganisasi=u.induk and p.tipe='PT' where length(u.kodeorganisasi)=4 and u.kodeorganisasi in (" . getOrgDetail(2) . ") order by u.induk,u.kodeorganisasi") as $r) {
+		if (!isset($unitUpload[$r['induk']])) {
+			$optPTUpload .= "<option value='" . tup_h($r['induk']) . "'>" . tup_h($r['induk'] . ' - ' . $r['namapt']) . "</option>";
+		}
+		$unitUpload[$r['induk']][] = array($r['kodeorganisasi'], tup_utf($r['namaorganisasi']));
+	}
+	$frm[1] .= "<style>
+		.upLangkah{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin-bottom:12px}
+		.upKartu{flex:1 1 270px;box-sizing:border-box;background:#FFFFFF;border:1px solid #B7CBE3;border-radius:6px;padding:12px 14px}
+		.upKartu h4{margin:0 0 10px;font-size:13px;color:#1F4E78}
+		.upKartu h4 span{display:inline-block;width:20px;height:20px;line-height:20px;margin-right:6px;border-radius:50%;background:#1F4E78;color:#FFFFFF;text-align:center}
+		.upKartu label.upLabel{display:block;margin:8px 0 3px}
+		.upKartu select{width:100%;box-sizing:border-box}
+		.upKartu #upSaring{width:auto}
+		.upCari{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.upKartu #upAksiRincian{width:auto}
+		.upKartu .mybutton{padding:5px 14px}
+		.upLepas{display:block;position:relative;border:2px dashed #8FB0D3;border-radius:6px;padding:14px 10px;text-align:center;cursor:pointer;background:#F5F9FE;margin-bottom:10px;word-break:break-all}
+		.upLepas.upAda{border-style:solid;border-color:#2E7D32;background:#E8F5E9}
+		.upLepas.upSeret{background:#DCEEFB}
+		.upLepas input{position:absolute;width:1px;height:1px;opacity:0}
+		.upLepas:focus-within{outline:2px solid #1F4E78}
+		.upMati{opacity:.45;pointer-events:none}
+		.upPesan{padding:8px 12px;margin:4px 0 10px;border-left:4px solid}
+		.upBenar{background:#E8F5E9;border-color:#2E7D32}
+		.upSalah{background:#FDECEA;border-color:#C00000}
+		.upInfo{background:#FFF8E1;border-color:#B7791F}
+		.upJudul{font-weight:bold;margin:14px 0 6px}
+		.upTanda{padding:1px 8px;border-radius:8px;white-space:nowrap}
+		.upBARU{background:#DCEEFB}.upUBAH{background:#FFF2CC}.upSALAH{background:#F8D7DA}.upLEWAT{background:#EEEEEE}
+		#upSimpan:disabled{opacity:.45;cursor:not-allowed}
+		.upPenuh{margin:0 0 12px}
+		.kl{padding:4px 8px;white-space:nowrap}
+		td.kl{text-align:center}
+		.klLengkap{background:#DDF3E0 !important;color:#1B5E20}.klSebagian{background:#FFF2CC !important;color:#7A4B00}.klKosong{background:#F8D7DA !important;color:#9B0000}.klBebas{background:#F1F1F1 !important;color:#666666}
+		.klBisa{cursor:pointer;text-decoration:underline}
+		.klJudul{font-weight:bold;background:#E3EDF8;padding:5px 8px}
+		.klKet{margin:0 0 10px;line-height:26px}.klKet .kl{border-radius:4px}
+		.klKartu{display:flex;flex-wrap:wrap;gap:6px}.klKartu .kl{border-radius:4px}
+		.klBatang{height:5px;background:#8FA9C4;border-radius:3px;margin-top:3px}.klBatang div{height:5px;background:#7BD389;border-radius:3px}
+	</style>
+	<script>var infoUpload=" . json_encode($infoUpload, JSON_HEX_TAG | JSON_HEX_AMP) . ";var unitUpload=" . json_encode($unitUpload, JSON_HEX_TAG | JSON_HEX_AMP) . ";</script>
+	<div class=upLangkah>
+		<div class=upKartu>
+			<h4><span>1</span>Pilih data</h4>
+			<label class=upLabel for=upJenis>Data yang mau di-upload</label>
+			<select id=upJenis class=myinputtext style='width:100%' onchange=uploadGantiJenis()>" . $optJenisUpload . "</select>
+			<div data-untuk=setup style='display:none'>
+				<label class=upLabel for=upPT>PT</label>
+				<div><select id=upPT class=select2 style='width:100%' onchange=uploadGantiPT()>" . $optPTUpload . "</select></div>
+				<label class=upLabel for=upUnit>" . $_SESSION['lang']['unit'] . "</label>
+				<div><select id=upUnit class=select2 style='width:100%' onchange=uploadReset()><option value=''>Semua unit</option></select></div>
+			</div>
+		</div>
+		<div class='upKartu upMati' data-langkah=1>
+			<h4><span>2</span>Unduh dan isi template</h4>
+			<div data-untuk=setup style='display:none;margin-bottom:10px;line-height:22px'>
+				<label><input type=radio name=upIsi id=upIsiSekarang checked> Template berisi setup sekarang, untuk diubah</label><br>
+				<label><input type=radio name=upIsi id=upIsiKosong> Template untuk setup yang belum ada</label>
+			</div>
+			<button type=button class=mybutton onclick=uploadTemplate()>Unduh Template Excel</button>
+			<p style='margin:10px 0 0'>Klik sel di Excel untuk melihat petunjuk isinya. Kolom berjudul kuning yang diisi.</p>
+		</div>
+		<div class='upKartu upMati' data-langkah=1>
+			<h4><span>3</span>Upload dan periksa</h4>
+			<label class=upLepas id=upLepas><input type=file id=filex name=filex onchange=uploadGantiFile()><span id=upNamaFile></span></label>
+			<div data-untuk=ubah style='display:none;margin-bottom:10px;line-height:22px'>
+				<label><input type=radio name=upCara id=upCaraTambah onchange=uploadReset() checked> Tambah saja, yang sudah ada dilewati</label><br>
+				<label><input type=radio name=upCara id=upCaraUbah onchange=uploadReset()> Tambah dan ubah yang sudah ada</label>
+			</div>
+			<button type=button class=mybutton onclick=uploadPreview()>Preview</button>
+			<button type=button class=mybutton id=upSimpan onclick=uploadSimpan() disabled>" . $_SESSION['lang']['save'] . "</button>
+			<p style='margin:10px 0 0'>Simpan aktif setelah Preview tanpa kesalahan.</p>
+		</div>
+	</div>
+	<div class='upKartu upPenuh' id=upKotakInfo style='display:none'><div id=upInfo></div></div>
+	<div class='upKartu upPenuh' id=upKotakHasil style='display:none'><h4>Hasil</h4><div id=upHasil style='overflow:auto'></div></div>";
+	$frm[2] = "<div class='upKartu upPenuh'>
+		<div class=upCari>
+			<select id=upCariJenis class=myinputtext style='width:320px'>" . str_replace("<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>", "<option value=''>Semua data</option>", $optJenisUpload) . "</select>
+			<input type=text id=upCari class=myinputtext maxlength=60 placeholder='Nama user atau file'>
+			<label>Dari <input type=date id=upDari class=myinputtext></label>
+			<label>Sampai <input type=date id=upSampai class=myinputtext></label>
+			<button type=button class=mybutton onclick=uploadRiwayat(0)>Cari</button>
+		</div>
+		<div id=upRiwayat></div>
+	</div>";
+	$frm[3] = "<div class='upKartu upPenuh'>
+		<h4>Kelengkapan data per PT <button type=button class=mybutton style='margin-left:8px' onclick=uploadKelengkapan()>Muat ulang</button></h4>
+		<div id=upKelengkapan></div>
+	</div>";
 } else {
 	$frm[1] = 'Not authorized';
 }
 #============================================================================================
 $hfrm[0] = 'Unposting';
 $hfrm[1] = 'Upload';
+if (isset($frm[2])) { # tabFRM2 dan tabFRM3 dipakai js/tool_uploadsetup.js
+	$hfrm[2] = 'Riwayat Upload';
+	$hfrm[3] = 'Kelengkapan Data';
+}
 //$hfrm[1]=$_SESSION['lang']['list'];
 //draw tab, jangan ganti parameter pertama, krn dipakai di javascript
 drawTab('FRM', $hfrm, $frm, 200, '100%');
