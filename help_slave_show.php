@@ -330,7 +330,6 @@ switch ($method){
 			$sudahbaca[$bar['idmenu']]=$bar['idmenu'];
 		}
 		
-		prosesOtomatisTicket();
 		$str = "select * from ".$dbname.".owlhelp_ticket where info_menu='".$param['idmenu']."' order by field(status,0,4,1,3), prioritas desc, id desc";
 		$res = fetchdata($str);
 		$buat = count($res);

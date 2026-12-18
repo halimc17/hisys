@@ -18,7 +18,6 @@ if(!defined('TICKET_BAWAAN')){
 ## Status tiket (kolom status) : 0 buka, 4 selesai oleh penangan dan menunggu konfirmasi pelapor, 1 solved, 3 ditolak
 if(!defined('TICKET_PRIORITAS')){
 	define('TICKET_PRIORITAS',['0'=>'Rendah','1'=>'Normal','2'=>'Tinggi','3'=>'Mendesak']);
-	define('TICKET_HARI_PENGINGAT',1);      ## hari kerja tanpa balasan penangan sebelum pengingat
 	define('TICKET_HARI_TERLAMBAT',3);      ## hari kerja tiket terbuka sebelum ditandai terlalu lama
 }
 
@@ -137,48 +136,12 @@ function durasiTicket($jam){
 	return floor($jam/24)." hari ".round(fmod($jam,24))." jam";
 }
 
-## Proses otomatis : pengingat ke penangan. Tiket hanya Solved lewat konfirmasi pelapor. Paling sering 10 menit sekali.
-function prosesOtomatisTicket(){
-	global $dbname;
-	global $owlPDO;
-	static $sudah=false;
-
-	if($sudah){
-		return;
-	}
-	$sudah=true;
-	$penanda = __DIR__.'/../fileupload/owlreport/.otomatis';
-	if(is_file($penanda) and filemtime($penanda)>time()-600){
-		return;
-	}
-	if(!is_dir(dirname($penanda))){
-		@mkdir(dirname($penanda),0777,true);
-	}
-	@touch($penanda);
-
-	try{
-		## Pengingat, sekali sehari per tiket, untuk tiket yang belum dibalas penangan
-		$res = $owlPDO->query("select id,date from ".$dbname.".owlhelp_ticket where status='0' and persetujuan='1' and responsdate is null
-			and (pengingatdate is null or pengingatdate<'".date('Y-m-d')."') and date<'".date('Y-m-d')."'")->fetchAll(PDO::FETCH_ASSOC);
-		foreach($res as $bar){
-			if(hariKerjaTicket($bar['date'],date('Y-m-d H:i:s'))<TICKET_HARI_PENGINGAT){
-				continue;
-			}
-			$owlPDO->exec("update ".$dbname.".owlhelp_ticket set pengingatdate='".date('Y-m-d')."' where id='".(int)$bar['id']."'");
-			kabariTicket($bar['id'],'pengingat','','',true);
-		}
-	}catch(Throwable $e){
-		error_log('Proses otomatis ticket : '.$e->getMessage());
-	}
-}
-
 ## Pop up sekali untuk pelapor saat tiketnya diselesaikan atau ditandai Solved oleh IT. Dipanggil dari pengecekan lonceng.
 function popupTicket(){
 	global $dbname;
 	global $owlPDO;
 
 	try{
-		prosesOtomatisTicket();
 		$res = $owlPDO->query("select id,subject,info_menu,status,selesaidate,solveddate from ".$dbname.".owlhelp_ticket
 			where username='".addslashes($_SESSION['standard']['username'])."' and status in ('4','1') and popup=0 order by id asc limit 1")->fetchAll(PDO::FETCH_ASSOC);
 		if(empty($res)){
@@ -529,13 +492,12 @@ function kejadianTicket(){
 		'selesai'   => 'Tiket Diselesaikan IT',
 		'solved'    => 'Tiket Solved',
 		'bukaulang' => 'Tiket Dibuka Kembali',
-		'tolak'     => 'Tiket Ditolak',
-		'pengingat' => 'Pengingat Tiket Belum Dibalas'
+		'tolak'     => 'Tiket Ditolak'
 	];
 }
 
 ## Kirim lonceng dan email untuk satu kejadian. Tidak boleh menggagalkan transaksi tiket.
-## Penangan dan email PT selalu diberi tahu; pelapor diberi tahu bila bukan dia pelakunya; pengingat hanya ke penangan.
+## Penangan dan email PT selalu diberi tahu; pelapor diberi tahu bila bukan dia pelakunya.
 function kabariTicket($id,$kejadian,$catatan='',$tindaklanjut='',$sistem=false){
 	$judulKejadian = kejadianTicket();
 	try{
@@ -553,9 +515,7 @@ function kabariTicket($id,$kejadian,$catatan='',$tindaklanjut='',$sistem=false){
 		$setup = setupTicket();
 		$penerima = petugasTicket($pt);
 		$pelapor = (int)$ticket['pic_client'];
-		if($kejadian!='pengingat'){
-			$penerima[] = $pelapor;
-		}
+		$penerima[] = $pelapor;
 		if($tindaklanjut!=''){
 			$penerima[] = $tindaklanjut;
 		}
@@ -569,7 +529,7 @@ function kabariTicket($id,$kejadian,$catatan='',$tindaklanjut='',$sistem=false){
 		if($tindaklanjut!=''){
 			$tambahan[] = (int)$tindaklanjut;
 		}
-		if($kejadian!='pengingat' and $kejadian!='baru' and $pelapor>0 and ($sistem or $pelapor!=(int)$_SESSION['standard']['userid'])){
+		if($kejadian!='baru' and $pelapor>0 and ($sistem or $pelapor!=(int)$_SESSION['standard']['userid'])){
 			$tambahan[] = $pelapor;
 		}
 		foreach($tambahan as $karyawanid){
@@ -594,8 +554,8 @@ function kabariTicket($id,$kejadian,$catatan='',$tindaklanjut='',$sistem=false){
 function isiEmailTicket($ticket,$kejadian,$judul,$catatan='',$pelaku=''){
 	global $enum_fields;
 
-	$status = ['baru'=>'Menunggu','balasan'=>'Dalam Proses','selesai'=>'Selesai oleh IT, menunggu konfirmasi pelapor','solved'=>'Solved','bukaulang'=>'Dalam Proses (dibuka kembali)','tolak'=>'Ditolak','pengingat'=>'Menunggu, belum dibalas'];
-	$warna  = ['baru'=>'#285769','balasan'=>'#b7791f','selesai'=>'#2e86c1','solved'=>'#1e7e5a','bukaulang'=>'#b7791f','tolak'=>'#b83227','pengingat'=>'#b83227'];
+	$status = ['baru'=>'Menunggu','balasan'=>'Dalam Proses','selesai'=>'Selesai oleh IT, menunggu konfirmasi pelapor','solved'=>'Solved','bukaulang'=>'Dalam Proses (dibuka kembali)','tolak'=>'Ditolak'];
+	$warna  = ['baru'=>'#285769','balasan'=>'#b7791f','selesai'=>'#2e86c1','solved'=>'#1e7e5a','bukaulang'=>'#b7791f','tolak'=>'#b83227'];
 	if($pelaku==''){
 		$pelaku = $_SESSION['standard']['username'];
 	}

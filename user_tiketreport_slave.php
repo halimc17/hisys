@@ -114,7 +114,6 @@ switch($method){
 		if(!ticketBolehDipakai()){
 			exit("Warning: Fitur Ticket belum aktif untuk PT Anda.");
 		}
-		prosesOtomatisTicket();
 
 		## filter
 		$tgldari   = checkPostGet('tgldari','');
