@@ -55,7 +55,7 @@ if ($theme == 'skyblue' || $theme == '') {
 }
 
 // Ini Common Variable
-$version = 'v=5.5';
+$version = 'v=5.6';
 $i = $no = 0;
 $where = $whr = $tab = $stream = "";
 if (isset($_GET['device']) and $_GET['device'] == 'mobile') {
@@ -89,7 +89,7 @@ function OPEN_BODY($title = 'OWL-Plantation System')
 	<link href=\"lib/alertify/css/themes/default.css?" . $version . "\" rel=\"stylesheet\"/>
 	<script src=\"lib/alertify/js/alertify.min.js?" . $version . "\"></script>
 	
-	<script language=JavaScript1.2 src=js/help_showpopup.js?ver=2.2></script>  
+	<script language=JavaScript1.2 src=js/help_showpopup.js?ver=2.4></script>  
     <script language=JavaScript1.2 src=js/" . $menuJs . "?" . $version . "></script>
     <script language=JavaScript1.2 src=js/generic.js?" . $version . "></script>
     <script language=JavaScript1.2 src=js/zFreezeTable.js?" . $version . "></script>
@@ -274,6 +274,8 @@ function CLOSE_BODY_NEWBI()
 
 function OPEN_BOX($style = '', $title = '', $id = '', $contentId = '')
 {
+	include_once(__DIR__ . '/ticketlib.php');
+	$title = judulDenganTicket($title);
 	if ($_SESSION['theme'] == '' || $_SESSION['theme'] == 'skyblue') {
 		echo "<div  id='" . $id . "' class=\"x-box-blue\" style='" . $style . "'><div class=\"x-box-tl\"><div class=\"x-box-tr\">
 		<div class=\"x-box-tc\"></div></div></div><div class=\"x-box-ml\"><div class=\"x-box-mr\">
@@ -289,6 +291,8 @@ function OPEN_BOX($style = '', $title = '', $id = '', $contentId = '')
 }
 function OPEN_BOX2($style = '', $title = '', $id = '', $contentId = '')
 {
+	include_once(__DIR__ . '/ticketlib.php');
+	$title = judulDenganTicket($title);
 	if ($_SESSION['theme'] == '' || $_SESSION['theme'] == 'skyblue') {
 		return "<div  id='" . $id . "' class=\"x-box-blue\" style='" . $style . "'><div class=\"x-box-tl\"><div class=\"x-box-tr\">
 		<div class=\"x-box-tc\"></div></div></div><div class=\"x-box-ml\"><div class=\"x-box-mr\">
@@ -2744,7 +2748,12 @@ function getMenu($name, $tipe = '')
 		}
 	}
 
-	$postMenu .= "&nbsp;<span class='badge badge-warning badge-smaller' style='vertical-align: text-top;cursor:pointer;' title='Add Ticket' onclick=reporthelppopup('" . $r[0]['id'] . "');>Ticket</span>";
+	## Tombol Ticket hanya untuk PT yang aktif (Setup > Parameter Aplikasi, kode aplikasi TK)
+	include_once(__DIR__ . '/ticketlib.php');
+	$GLOBALS['getMenuDipakai'] = true;
+	if (ticketBolehDipakai()) {
+		$postMenu .= "&nbsp;<span class='badge badge-warning badge-smaller' style='vertical-align: text-top;cursor:pointer;' title='Add Ticket' onclick=reporthelppopup('" . $r[0]['id'] . "');>Ticket</span>";
+	}
 
 	if ($tipe == '') {
 		return $postMenu . "<span style='font-size:13px;font-weight:normal;float:right;cursor:pointer;color:blue;' title=\"Reload Frame\" onclick=location.reload();>" . implode(" > ", $menu) . "</span>";

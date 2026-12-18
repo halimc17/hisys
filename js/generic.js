@@ -3862,6 +3862,9 @@ function jumlahnotif(x = "") {
           alertify.alert("Info", notifcon.responseText);
         } else {
           var listdata = JSON.parse(notifcon.responseText);
+          if (listdata.tiket && typeof tampilPopupTicket == "function") {
+            tampilPopupTicket(listdata.tiket);
+          }
           jlhnotif = listdata.lbl;
           content = listdata.content;
           if (jlhnotif > 0) {

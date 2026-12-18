@@ -14896,7 +14896,7 @@ switch ($method) {
                     $owlPDO->exec($str);
 
                     #update approval
-                    $str = "update " . $dbname . ".approval set status='" . $hasilpersetujuan . "', komentar='" . $alasan . "', tanggal='" . $tglskrng . "' where notransaksi='" . $notransaksi . "' and level='" . $level . "' and karyawanid='" . $karyawanid . "'";
+                    $str = "update " . $dbname . ".approval set status='" . $hasilpersetujuan . "', komentar='" . $alasan . "', tanggal='" . $tglskrng . "' where notransaksi='" . $notransaksi . "' and level='" . $level . "' and karyawanid='" . $karyawanid . "' and jenispersetujuan='" . $proses . "'";
                     $owlPDO->exec($str);
 
                     $where = " notransaksi='" . $notransaksi . "' and level>'" . $level . "' and jenispersetujuan='" . $proses . "'";

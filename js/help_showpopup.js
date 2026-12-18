@@ -3,6 +3,22 @@ imported.src = 'ckeditor/ckeditor.js';
 document.head.appendChild(imported);
 
 
+// Isi tiket boleh memuat kata error / gagal / warning. Server menaruh penanda ini di akhir respons yang berhasil.
+function isTicketResponse(txt){
+	return txt.indexOf('<!--TICKET_OK-->')>-1 || isSaveResponse(txt);
+}
+
+// Hasil : 62xxxx, kosong bila tidak valid
+function normalisasiWaTicket(nomor){
+	nomor = nomor.replace(/[\s().+-]/g,'');
+	if(nomor.charAt(0)=='0'){
+		nomor = '62'+nomor.substr(1);
+	}else if(nomor.charAt(0)=='8'){
+		nomor = '62'+nomor;
+	}
+	return /^628[0-9]{7,11}$/.test(nomor) ? nomor : '';
+}
+
 function hidetomboldeleteeditpopup(){	
 	e = document.getElementsByName('labeleditdeletepopup[]');
 	n = document.getElementsByName('timerhelppopup[]');
@@ -371,7 +387,7 @@ function openConvhelppopup(id){
         if (con.readyState == 4) {
             if (con.status == 200) {
                 busy_off();
-                if (!isSaveResponse(con.responseText)) {
+                if (!isTicketResponse(con.responseText)) {
                     alertify.alert(con.responseText);
                 } else {
 					alertify.popup5().destroy();
@@ -448,7 +464,7 @@ function tambahreporthelppopup(id,idhelp,action){
         if (con.readyState == 4) {
             if (con.status == 200) {
                 busy_off();
-                if (!isSaveResponse(con.responseText)) {
+                if (!isTicketResponse(con.responseText)) {
                     alertify.alert(con.responseText);
                 } else {
 					alertify.popup4().destroy();
@@ -522,7 +538,7 @@ function reporthelppopup(id){
         if (con.readyState == 4) {
             if (con.status == 200) {
                 busy_off();
-                if (!isSaveResponse(con.responseText)) {
+                if (!isTicketResponse(con.responseText)) {
                     alertify.alert(con.responseText);
                 } else {
 					alertify.popup4().set({'resizable':true,'maximizable':true,'startMaximized':true,'message':con.responseText,'title':'Report'}).resizeTo('70%','70%').show();
@@ -670,6 +686,10 @@ function simpanreporthelppopup(action){
 	if(penjelasan==''){
 		alertify.alert("Penjelasan tidak boleh kosong."); return;
 	}
+	var nohandphone = normalisasiWaTicket(document.getElementById('nohandphonehelppopup').value);
+	if(nohandphone==''){
+		alertify.alert("No WhatsApp tidak valid, contoh 081234567890."); return;
+	}
 	if(radiovalue==''){
 		alertify.alert("Jenis harus dipilih."); return;
 	}
@@ -692,15 +712,8 @@ function simpanreporthelppopup(action){
 	formdata.append("userinput", userinput);	
 	formdata.append("kodeorg", kodeorg);	
 	formdata.append("jenis", radiovalue);	
+	formdata.append("nohandphone", nohandphone);	
 	
-	if (!isSaveResponse(tentang)) {
-		alertify.alert("errorcode : Hindari penggunaan kata : ERROR, WARNING dan GAGAL");
-		throw Error('Stop!');
-	}
-	if (!isSaveResponse(penjelasan)) {
-		alertify.alert("errorcode : Hindari penggunaan kata : ERROR, WARNING dan GAGAL");
-		throw Error('Stop!');
-	}	
 	
 	busy_on;
 	var con = createXMLHttpRequest();
@@ -758,10 +771,6 @@ function simpanreporthelppopup2(idhelp){
 	formdata.append("idhelp", idhelp);	
 	formdata.append("penjelasan", penjelasan);	
 	
-	if (!isSaveResponse(penjelasan)) {
-		alertify.alert("errorcode : Hindari penggunaan kata : ERROR, WARNING dan GAGAL");
-		throw Error('Stop!');
-	}	
 	
 	busy_on;
 	var con = createXMLHttpRequest();
@@ -791,44 +800,180 @@ function simpanreporthelppopup2(idhelp){
 
 function deletetindaklanjut(){
 	document.getElementById('tindaklanjut').value='';
-	$('#tindaklanjut').val(value).trigger('change');
+	$('#tindaklanjut').val('').trigger('change');
 }
 
-function getticketsupportclose(idhelp,idmenu){
-	param = 'method=getticketsupportclose';
-	param += '&idhelp=' + idhelp;
-    tujuan = 'help_slave_show.php';
-	alertify.confirm("Close","Anda yakin untuk menutup ticket ini ???",
-		function(){
-			post_response_text(tujuan, param, respog);
-		},
-		function(){
-			return;
+// Muat ulang daftar setelah status ticket berubah : Ticket Report atau daftar ticket per menu
+function muatulangticket(idhelp,idmenu){
+	alertify.closeAll();
+	if(document.getElementById('outputticketsupport999999999')!=undefined){
+		loaddataticketsupport999999999(idmenu);
+	}else if(idmenu>0){
+		reporthelppopup(idmenu);
+	}
+	setTimeout(function(){
+		openConvhelppopup(idhelp);
+	}, 700);
+}
+
+// Kirim form ticket (penjelasan, lampiran) ke method tertentu
+function kirimformticket(method,idhelp,idmenu,penjelasan){
+	var formdata = new FormData();
+	var elfile = document.getElementById('fileshelppopup2');
+	var totalfiles = elfile ? elfile.files.length : 0;
+	if(totalfiles>5){
+		alertify.alert("File terlalu banyak, maksimal hanya 5 file."); return;
+	}
+	for (var i = 0; i < totalfiles; i++) {
+		formdata.append("file[]", elfile.files[i]);
+	}
+	formdata.append("idhelp", idhelp);
+	formdata.append("penjelasan", penjelasan);
+
+	busy_on();
+	var con = createXMLHttpRequest();
+	con.open("POST", "help_slave_show.php?method=" + method, true);
+	con.onreadystatechange = function(){
+		if (con.readyState == 4) {
+			busy_off();
+			if (con.status == 200) {
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					muatulangticket(idhelp,idmenu);
+				}
+			} else {
+				error_catch(con.status);
+			}
 		}
-	).set('resizable',false).resizeTo(100,250);
-    function respog() {
-        if (con.readyState == 4) {
-            if (con.status == 200) {
-                busy_off();
-                if (!isSaveResponse(con.responseText)) {
-                    alertify.alert(con.responseText);
-                } else {
-					alertify.closeAll();
-					if(document.getElementById('outputticketsupport999999999')!=undefined){
-						loaddataticketsupport999999999(idmenu);
-					}
-					setTimeout(function(){	
-						readhelppopup(idhelp,'tiket');
-					}, 1000);
-                }
-            } else {
-                busy_off();
-                error_catch(con.status);
-            }
-        }
-    }
+	};
+	con.send(formdata);
 }
 
+// Penangan menyelesaikan ticket, isi kolom Penjelasan menjadi catatan penyelesaian
+function getticketsupportselesai(idhelp,idmenu){
+	var penjelasan = CKEDITOR.instances.penjelasanhelppopup2.getData();
+	if(penjelasan.replace(/<[^>]*>|&nbsp;|\s/g,'')=='' && penjelasan.indexOf('<img')<0){
+		alertify.alert("Isi catatan penyelesaian di kolom Penjelasan terlebih dahulu."); return;
+	}
+	alertify.confirm("Selesai","Tandai ticket ini selesai? Pelapor akan diminta konfirmasi.",
+		function(){ kirimformticket('getticketsupportselesai',idhelp,idmenu,penjelasan); },
+		function(){}
+	);
+}
+
+// Pelapor belum puas, ticket dibuka lagi
+function bukaulangticket(idhelp,idmenu){
+	var penjelasan = CKEDITOR.instances.penjelasanhelppopup2.getData();
+	if(penjelasan.replace(/<[^>]*>|&nbsp;|\s/g,'')=='' && penjelasan.indexOf('<img')<0){
+		alertify.alert("Jelaskan bagian yang belum beres terlebih dahulu."); return;
+	}
+	kirimformticket('getticketsupportbukaulang',idhelp,idmenu,penjelasan);
+}
+
+// Form penilaian untuk pelapor yang menutup sendiri ticket yang masih terbuka
+function formkonfirmasiticket(idhelp,idmenu){
+	var isi = "<div style='padding:6px;'><b>Masalah sudah beres?</b> Beri penilaian :<br><br>";
+	var nama = ['Sangat Kurang','Kurang','Cukup','Baik','Sangat Baik'];
+	for (var i = 1; i <= 5; i++) {
+		isi += "<label style='margin-right:12px;cursor:pointer;white-space:nowrap;'><input type=radio name=ratingticket value='" + i + "'> <span style='color:#d4a017;'>" + Array(i + 1).join('&#9733;') + "</span> " + nama[i-1] + "</label> ";
+	}
+	isi += "<br><br>Catatan penilaian (opsional) :<br><input type=text id=ulasanticket maxlength=500 class=myinputtext style='width:95%;'></div>";
+	alertify.confirm("Tutup Ticket",isi,
+		function(){ return konfirmasiticket(idhelp,idmenu); },
+		function(){}
+	).set('labels',{ok:'Tutup (Solved)',cancel:'Batal'});
+}
+
+// Pelapor mengonfirmasi Solved dengan penilaian 1-5
+function konfirmasiticket(idhelp,idmenu){
+	var pilihan = document.querySelector("input[name=ratingticket]:checked");
+	if(!pilihan){
+		alertify.alert("Pilih penilaian 1 sampai 5 terlebih dahulu."); return false;
+	}
+	var ulasan = document.getElementById('ulasanticket') ? document.getElementById('ulasanticket').value : '';
+	var param = 'method=getticketsupportkonfirmasi&idhelp=' + idhelp + '&rating=' + pilihan.value + '&ulasan=' + encodeURIComponent(ulasan);
+	var tujuan = 'help_slave_show.php';
+	post_response_text2(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			busy_off();
+			if (con.status == 200) {
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.success('Terima kasih, ticket sudah Solved.');
+					muatulangticket(idhelp,idmenu);
+				}
+			} else {
+				error_catch(con.status);
+			}
+		}
+	}
+	return true;
+}
+
+// Penangan (IT) langsung menandai ticket Solved
+function solvedolehit(idhelp,idmenu){
+	alertify.confirm("Solved","Tandai ticket ini Solved? Pelapor akan diberi tahu.",
+		function(){
+			post_response_text2('help_slave_show.php', 'method=getticketsupportkonfirmasi&idhelp=' + idhelp, function(){
+				if (con.readyState == 4) {
+					busy_off();
+					if (con.status == 200) {
+						if (!isSaveResponse(con.responseText)) {
+							alertify.alert(con.responseText);
+						} else {
+							alertify.success('Ticket Solved');
+							muatulangticket(idhelp,idmenu);
+						}
+					} else {
+						error_catch(con.status);
+					}
+				}
+			});
+		},
+		function(){}
+	);
+}
+
+// Penangan mengubah prioritas
+function gantiprioritasticket(idhelp,idmenu,prioritas){
+	var param = 'method=gantiprioritasticket&idhelp=' + idhelp + '&prioritas=' + prioritas;
+	post_response_text('help_slave_show.php', param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			busy_off();
+			if (con.status == 200) {
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.success('Prioritas diubah');
+				}
+			} else {
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+// Pop up sekali untuk pelapor saat ticketnya diselesaikan IT (dipanggil dari pengecekan lonceng)
+function tampilPopupTicket(t){
+	if(!t || typeof alertify=='undefined'){
+		return;
+	}
+	var aman = function(x){ var d = document.createElement('div'); d.textContent = x; return d.innerHTML.replace(/\n/g,'<br>'); };
+	var solved = (t.status=='solved');
+	var isi = "<div style='padding:6px;line-height:1.6;'>Ticket <b>#" + t.id + "</b> <b>" + aman(t.subject) + "</b> sudah " + (solved ? "<b>Solved</b>" : "diselesaikan oleh IT") + " pada " + aman(t.tanggal) + ".";
+	if(t.catatan){
+		isi += "<div style='margin:8px 0;padding:8px;border:1px solid #d5dde3;background:#f4f8fb;'>" + aman(t.catatan) + "</div>";
+	}
+	isi += solved ? "Silakan buka ticket untuk memberi penilaian.</div>" : "Mohon buka ticket untuk konfirmasi dan memberi penilaian.</div>";
+	alertify.confirm(solved ? "Ticket Solved" : "Ticket Selesai",isi,
+		function(){ openConvhelppopup(t.id); },
+		function(){}
+	).set('labels',{ok:'Buka Ticket',cancel:'Nanti'});
+}
 
 function getticketsupporttolak(idhelp){
 	var penjelasan =  CKEDITOR.instances.penjelasanhelppopup2.getData();
@@ -850,10 +995,6 @@ function getticketsupporttolak(idhelp){
 	formdata.append("idhelp", idhelp);	
 	formdata.append("penjelasan", penjelasan);	
 	
-	if (!isSaveResponse(penjelasan)) {
-		alertify.alert("errorcode : Hindari penggunaan kata : ERROR, WARNING dan GAGAL");
-		throw Error('Stop!');
-	}	
 	
 	busy_on;
 	var con = createXMLHttpRequest();
@@ -892,7 +1033,7 @@ function getticketsupportajukan(idhelp,idmenu){
         if (con.readyState == 4) {
             if (con.status == 200) {
                 busy_off();
-                if (!isSaveResponse(con.responseText)) {
+                if (!isTicketResponse(con.responseText)) {
                     alertify.alert(con.responseText);
                 } else {
 					alertify.popup5().destroy();

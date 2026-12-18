@@ -7,6 +7,7 @@ echo open_body();
 require_once('master_mainMenu.php');
 require_once('lib/zDatatables.php');
 require_once('lib/zSelect2Lite.php');
+require_once('lib/ticketlib.php');
 
 OPEN_BOX('','<span class=judul>'.getMenu('user_tiketreport').'</span><br>');
 
@@ -27,6 +28,7 @@ $idmenu = $r[0]['id'];
 		//cari= trim(document.getElementById('cari').value);
 
 		param = 'method=loaddata';
+		param += paramFilterTicket();
 		//param += '&cari=' + cari;
 		tujuan = 'user_tiketreport_slave.php';
 		post_response_text(tujuan, param, respog);
@@ -35,7 +37,7 @@ $idmenu = $r[0]['id'];
 			if (con.readyState == 4) {
 				if (con.status == 200) {
 					busy_off();
-					if (!isSaveResponse(con.responseText)) {
+					if (!isTicketResponse(con.responseText)) {
 						alert(con.responseText);
 					} else {
 						document.getElementById('outputticketsupport999999999').innerHTML = con.responseText;
@@ -119,6 +121,34 @@ $idmenu = $r[0]['id'];
 		}
 	}
 	
+	// filter Ticket Report
+	function paramFilterTicket(){
+		var p = '';
+		['tgldari','tglsampai','fpt','fstatus','fjenis','fprioritas'].forEach(function(id){
+			var el = document.getElementById(id);
+			if(el){ p += '&' + id + '=' + encodeURIComponent(el.value); }
+		});
+		return p;
+	}
+	function tampilkanTicket(){
+		var dari = document.getElementById('tgldari').value, sampai = document.getElementById('tglsampai').value;
+		var iso = function(t){ return t.substr(6,4)+t.substr(3,2)+t.substr(0,2); };
+		if(dari!='' && sampai!='' && iso(dari)>iso(sampai)){
+			alertify.alert('Tanggal dari lebih besar dari tanggal sampai.'); return;
+		}
+		loaddataticketsupport999999999(document.getElementById('tempidmenusupport999999999').value);
+	}
+	function filterStatusTicket(kode){
+		$('#fstatus').val(kode).trigger('change.select2');
+		tampilkanTicket();
+	}
+	function resetFilterTicket(){
+		document.getElementById('tgldari').value='';
+		document.getElementById('tglsampai').value='';
+		$('#fpt,#fstatus,#fjenis,#fprioritas').val('').trigger('change.select2');
+		tampilkanTicket();
+	}
+
 	window.onload=setInterval(function(){
 		var table = $('#mytable').DataTable();
 		var info = table.page.info();
@@ -127,6 +157,34 @@ $idmenu = $r[0]['id'];
 	},60000);
 </script>
 <?
+## Filter Ticket Report
+$optpt="<option value=''>Semua</option>";
+foreach(ptDitanganiTicket() as $pt){
+	$optpt.="<option value='".htmlspecialchars($pt,ENT_QUOTES)."'>".htmlspecialchars($pt)."</option>";
+}
+$optstatus="<option value=''>Semua</option>";
+foreach(['terbuka'=>'Belum Solved','menunggu'=>'Menunggu','proses'=>'Dalam Proses','selesai'=>'Selesai oleh IT','solved'=>'Solved','tolak'=>'Ditolak','terlambat'=>'Terlalu Lama'] as $k=>$v){
+	$optstatus.="<option value='".$k."'>".$v."</option>";
+}
+$optjenis="<option value=''>Semua</option>";
+foreach(['0'=>'Perubahan','1'=>'Saran','2'=>'Bugs','3'=>'Pengecekan','4'=>'Support','5'=>'Unposting'] as $k=>$v){
+	$optjenis.="<option value='".$k."'>".$v."</option>";
+}
+$optprioritas="<option value=''>Semua</option>";
+foreach(TICKET_PRIORITAS as $k=>$v){
+	$optprioritas.="<option value='".$k."'>".$v."</option>";
+}
+echo "<fieldset style='margin-top:6px;'><legend>Filter</legend>
+	<table cellpadding=2 cellspacing=1 border=0><tr>
+		<td>Tanggal</td><td>:</td>
+		<td nowrap><input type=text class=myinputtext id=tgldari readonly onmousemove='setCalendar(this.id)' onkeypress='return false;' style='width:85px;' placeholder='dari'> s/d
+			<input type=text class=myinputtext id=tglsampai readonly onmousemove='setCalendar(this.id)' onkeypress='return false;' style='width:85px;' placeholder='sampai'></td>".
+		(count(ptDitanganiTicket())>0 ? "<td>&nbsp;PT</td><td>:</td><td><select class='select2 help' id=fpt style='width:90px;'>".$optpt."</select></td>" : "")."
+		<td>&nbsp;Status</td><td>:</td><td><select class='select2 help' id=fstatus style='width:150px;'>".$optstatus."</select></td>
+		<td>&nbsp;Jenis</td><td>:</td><td><select class='select2 help' id=fjenis style='width:110px;'>".$optjenis."</select></td>
+		<td>&nbsp;Prioritas</td><td>:</td><td><select class='select2 help' id=fprioritas style='width:100px;'>".$optprioritas."</select></td>
+		</tr><tr><td colspan=3></td><td colspan=12><button class=mybutton onclick=tampilkanTicket()>Tampilkan</button><button class=mybutton onclick=resetFilterTicket()>Reset</button></td>
+	</tr></table></fieldset>";
 CLOSE_BOX();
 OPEN_BOX();
 echo"<input style=display:none; id='tempidmenusupport999999999' value=".$idmenu.">";

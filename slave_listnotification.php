@@ -308,6 +308,9 @@ switch($method)
 		}
 		$result['lbl'] = $countnotif;
 		$result['content'] = $tab;
+		## Pop up sekali untuk pelapor saat ticketnya diselesaikan IT
+		include_once('lib/ticketlib.php');
+		$result['tiket'] = popupTicket();
 		echo json_encode($result);
 	break;
 }

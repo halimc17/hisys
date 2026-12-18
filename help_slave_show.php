@@ -2,6 +2,7 @@
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+require_once('lib/ticketlib.php');
 require_once('dompdf/autoload.inc.php');
 use Dompdf\Dompdf;
 if($_GET['telid']!=''){
@@ -39,6 +40,28 @@ if(count($res)>0){
 	$admin=true;
 }else{
 	$admin=false;
+}
+
+## TICKET : hanya PT yang aktif (IT > Setup > Setup Ticket), input dibersihkan di satu tempat
+$methodTicket = ['reporthelppopup','getticketsupportajukan','getticketsupportajukansimpan','gantijenishelppopup','getticketsupportselesai','getticketsupportkonfirmasi','getticketsupportbukaulang','gantiprioritasticket','getticketsupporttolak','openConvhelppopup','tambahreporthelppopup','getpathmenu','deldtpopup','delreporthelppopup','delfilereporthelppopup','simpanreporthelppopup','simpanreporthelppopup2'];
+if(in_array($method,$methodTicket,true)){
+	if(!ticketBolehDipakai()){
+		exit("Warning: Fitur Ticket belum aktif untuk PT Anda.");
+	}
+	foreach(['idhelp','idmenu','id','iddt','idht','jumlahapproval'] as $kolom){
+		if(isset($param[$kolom])){
+			$param[$kolom]=(int)$param[$kolom];
+		}
+	}
+	$idhelp       = (int)$idhelp;
+	$idmenu       = (int)$idmenu;
+	$tindaklanjut = ((int)$tindaklanjut>0) ? (string)(int)$tindaklanjut : '';
+	$tentang      = trim(strip_tags($tentang));
+	$penjelasan   = bersihkanHtmlTicket($penjelasan);
+	$userinput    = trim($userinput);
+	$kodeorg      = trim($kodeorg);
+	$nohandphone  = checkPostGet('nohandphone','');
+	$ptUser       = getindukPT($_SESSION['empl']['lokasitugas']);
 }
 
 // echo"<script language=JavaScript1.2 src=ckeditor/ckeditor.js?ver=1.1></script>";
@@ -251,7 +274,9 @@ switch ($method){
 			$frm[0].="</tr>
 				</table>
 				</fieldset>";
-		$frm[0].="<button style=background-color:transparent;font-weight:normal;color:blue;float:left; class=mybutton onclick=reporthelppopup('".$param['idmenu']."');>Report / Add Ticket</button>";
+		if(ticketBolehDipakai()){
+			$frm[0].="<button style=background-color:transparent;font-weight:normal;color:blue;float:left; class=mybutton onclick=reporthelppopup('".(int)$param['idmenu']."');>Report / Add Ticket</button>";
+		}
 		if($_SESSION['empl']['tipelokasitugas']=='HOLDING' or $_SESSION['empl']['tipelokasitugas']=='KANWIL' or $admin==true){
 			$frm[0].="<button style=background-color:transparent;font-weight:normal;color:blue;float:right; class=mybutton onclick=tambahhelppopup('".$param['idmenu']."');>Add Help</button>";
 		}	
@@ -287,13 +312,7 @@ switch ($method){
 		
 		$frm[0]="<button style=background-color:transparent;font-weight:normal;color:blue;float:left; class=mybutton onclick=tambahreporthelppopup('".$param['idmenu']."');>Add New</button><div style='text-align:center;width:100%;font-weight:bold;'>Daftar Ticket</div>";
 		
-		$admin=false;
-		$query = "select * from ".$dbname.".admin_list where username='".$_SESSION['standard']['username']."'";
-		$res = fetchdata($query);
-		if(!empty($res)){			
-			$admin=true;
-		}
-		
+		$no=0;$detail=$lastreply=$lastreplyby=[];
 		
 		$str = "select * from ".$dbname.".owlhelp_ticket_dt where idht in (select id from ".$dbname.".owlhelp_ticket where info_menu='".$param['idmenu']."') order by iddt asc";
 		$res = fetchdata($str);
@@ -311,7 +330,8 @@ switch ($method){
 			$sudahbaca[$bar['idmenu']]=$bar['idmenu'];
 		}
 		
-		$str = "select * from ".$dbname.".owlhelp_ticket where info_menu='".$param['idmenu']."' order by status asc, id desc, date desc";
+		prosesOtomatisTicket();
+		$str = "select * from ".$dbname.".owlhelp_ticket where info_menu='".$param['idmenu']."' order by field(status,0,4,1,3), prioritas desc, id desc";
 		$res = fetchdata($str);
 		$buat = count($res);
 		$frm[0].="
@@ -323,6 +343,7 @@ switch ($method){
 					<th align='center'>Tanggal</th>
 					<th align='center'>Subject</th>
 					<th align='center'>Jenis</th>
+					<th align='center'>Prioritas</th>
 					<th align='center'>From</th>
 					<th align='center'>Last Reply</th>
 					<th align='center'>Status</th>
@@ -336,8 +357,18 @@ switch ($method){
 		$st1="style=\"vertical-align:baseline;box-sizing:border-box;display:inline-block;background-color:#3498db;color:#ffffff;border-radius:0.3rem;text-align:center;height: 20px;padding-left:10px;padding-right:10px;padding-top:3px;padding-bottom:3px;\"";
 		
 		foreach($res as $bar){
+			$admin=isPetugasTicket($bar);
+			if($admin==false and ptTicket($bar)!=$ptUser and !isPemilikTicket($bar)){
+				continue;
+			}
+			if(!isset($detail[$bar['id']])){
+				$detail[$bar['id']]=$lastreply[$bar['id']]=$lastreplyby[$bar['id']]='';
+			}
 			$optjenis="";
 			foreach($enum_fields as $key => $value){
+				if($key=='5' and $bar['category_ticket']!='5' and !unpostingAktif()){
+					continue;
+				}
 				$disabeled="";
 				if($bar['category_ticket']=='5' and $key!='5'){
 					$disabeled="disabled";
@@ -351,7 +382,7 @@ switch ($method){
 			$new="";
 			if($bar['lastupdateby']!=$_SESSION['standard']['userid'] and $bar['status']=='0'){
 				$new="<br><span class='badge badge-danger badge-smaller' style='vertical-align: text-top;cursor:pointer;font-size:9px;' title='New Update.'>New</span>";
-			}elseif($bar['status']=='1' and empty($sudahbaca[$bar['id']])){
+			}elseif(($bar['status']=='1' or $bar['status']=='4') and empty($sudahbaca[$bar['id']])){
 				$new="<br><span class='badge badge-danger badge-smaller' style='vertical-align: text-top;cursor:pointer;font-size:9px;' title='New Update.'>New</span>";
 			}
 			
@@ -360,7 +391,7 @@ switch ($method){
 			$frm[0].="<td align=center>".$no."</td>";
 			$frm[0].="<td align=center>#".$bar['id']."</td>";
 			$frm[0].="<td align=center nowrap>".$bar['date']."</td>";
-			$frm[0].="<td>".$bar['subject']."</td>";
+			$frm[0].="<td>".htmlspecialchars($bar['subject'])."</td>";
 			$frm[0].="<td align=center>";
 				if($bar['category_ticket']=='2'){
 					$frm[0].="<span ".$st2.">".$enum_fields[$bar['category_ticket']]."</span>";
@@ -374,41 +405,13 @@ switch ($method){
 				}
 			$frm[0].="</td>";
 			// $frm[0].="<td>".$enum_fields[$bar['category_ticket']]."</td>";
-			$frm[0].="<td align=center>".$bar['username']."</td>";
+			$frm[0].="<td align=center>".prioritasTicket($bar,$admin,$param['idmenu'])."</td>";
+			$frm[0].="<td align=center>".$bar['username'].($admin==true ? "<br>".linkWaTicket($bar['nohandphone'],$bar['id']) : "")."</td>";
 			// $frm[0].="<td align=center>".$arrHsl[$bar['persetujuan']]."</td>";
 			$frm[0].="<td align=center nowrap><font color=blue>".$lastreplyby[$bar['id']]."</font><br>".str_replace(" ","<br>",$lastreply[$bar['id']])."</td>";
 			// $frm[0].="<td align=center>".$arrStat[$bar['status']]."</td>";
-			$frm[0].="<td align=center nowrap>";
-				if($bar['persetujuan']=='0' and $bar['status']=='0'){
-					if($bar['category_ticket']=='5'){
-						$post="Ajukan";
-					}else{
-						$post="Post";
-					}
-					$frm[0].="<button style=\"background-color:red;color:white;border-color:white;\" title='Post ?' class=mybutton onclick=getticketsupportajukan(".$bar['id'].",".$bar['info_menu'].")>".$post."</button>";
-				}elseif($bar['status']=='0' and $bar['persetujuan']=='9'){
-					$frm[0].="<button style=\"background-color:#084a04;color:#f1c40f;border-color:#f1c40f;\" title='Wait' onclick=gethistoriapproval('".$bar['id']."','event','UNPOST') class=mybutton>Waiting Approval</button>";
-				}elseif($bar['status']=='0'){
-					if($lastreply[$bar['id']]!=''){						
-						$labelbtn="In Progress";
-						$stylebtn="style=\"background-color:#f1c40f;color:white;border-color:#f1c40f;\"";
-					}elseif($lastreply[$bar['id']]==''){
-						$labelbtn="Waiting";
-						$stylebtn="style=\"background-color:#084a04;color:#f1c40f;border-color:#f1c40f;\"";
-					}else{
-						$labelbtn=$arrStat[$bar['status']];
-						$stylebtn="style=\"background-color:#f1c40f;color:white;border-color:#f1c40f;\"";
-					}
-					$frm[0].="<button ".$stylebtn." title='Click untuk menutup ticket' class=mybutton onclick=getticketsupportclose(".$bar['id'].",".$bar['info_menu'].")>".$labelbtn."</button>";
-				}elseif($bar['status']=='1'){
-					$frm[0].="<button style=\"background-color:#26a69a;color:white;border-color:#26a69a;\" class=mybutton>".$arrStat[$bar['status']]."</button>";
-				}elseif($bar['status']=='3'){
-					$frm[0].="<button style=\"background-color:#e74c3c;color:white;border-color:#e74c3c;\"  onclick=gethistoriapproval('".$bar['id']."','event','UNPOST') class=mybutton>".$arrStat[$bar['status']]."</button>";
-				}else{
-					$frm[0].="<button style=\"background-color:#26a69a;color:white;border-color:#26a69a;\" class=mybutton>".$arrStat[$bar['status']]."</button>";
-				}
-			$frm[0].="</td>";
-			if($bar['persetujuan']=='0'){
+			$frm[0].="<td align=center nowrap>".tombolStatusTicket($bar,$lastreply[$bar['id']]!='')."</td>";
+			if(ticketBisaDiubah($bar)){
 				if($detail[$bar['id']]!=''){
 					$frm[0].="<td align=center width=20px></td>";
 				
@@ -430,10 +433,12 @@ switch ($method){
 		$frm[0].="</tbody>";
 		$frm[0].="</table>";
 		
-		echo $frm[0];
+		echo $frm[0].TICKET_OK;
 	break;
 	case'getticketsupportajukan':
-		getOtorisasiHelpPopup($param);
+		if(!ticketBisaDiubah(getTicket($param['idhelp']))){
+			exit("Warning: Ticket ini tidak bisa diajukan.");
+		}
 		
 		$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
 		$res = fetchdata($str);
@@ -481,7 +486,7 @@ switch ($method){
 			<tr>
 				<td>Subject</td>
 				<td>:</td>
-				<td>".$subject."</td>
+				<td>".htmlspecialchars($subject)."</td>
 			</tr>
 			<tr>
 				<td>From</td>
@@ -522,7 +527,7 @@ switch ($method){
 		$tab.="</table>";
 		
 		if($category_ticket=='5'){			
-			echo $tab;
+			echo $tab.TICKET_OK;
 		}else{
 			$data = array(
 				'persetujuan'  => '1'
@@ -530,9 +535,17 @@ switch ($method){
 			$where = "id='".$param['idhelp']."'";
 			$str = updateQuery($dbname,'owlhelp_ticket',$data,$where);
 			$owlPDO->exec($str);
+			kabariTicket($param['idhelp'],'baru');
 		}
 	break;
 	case'gantijenishelppopup':
+		$ticket = getTicket($param['idhelp']);
+		if(!isPetugasTicket($ticket) or $ticket['status']!='0'){
+			exit("Warning: Anda tidak memiliki otorisasi untuk mengubah jenis ticket ini.");
+		}
+		if(!isset($enum_fields[$param['jenisbaru']]) or ($param['jenisbaru']=='5' and !unpostingAktif())){
+			exit("Warning: Jenis ticket tidak valid.");
+		}
 		$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
 		$res = fetchdata($str);
 		foreach($res as $bar){
@@ -564,11 +577,8 @@ switch ($method){
 				$persetujuanbaru=0;
 			}
 		}
-		if($param['jenisbaru']!='0'){
-			$persetujuanbaru=1;			
-		}else{
-			$persetujuanbaru=0;
-		}
+		## hanya Unposting yang perlu diajukan dulu, jenis lain tetap di antrian IT
+		$persetujuanbaru = ($param['jenisbaru']=='5') ? 0 : 1;
 		
 		$data = array(
 			'category_ticket'=> $param['jenisbaru'],
@@ -617,6 +627,7 @@ switch ($method){
 				'iddt'         => $iddt,
 				'date'         => date("Y-m-d H:i:s"),
 				'username'     => $_SESSION['standard']['username'],
+				'pictindaklajut'=> '',
 				'description'  => $desc,
 				'idht'         => $param['idhelp']
 			);
@@ -630,6 +641,9 @@ switch ($method){
 			
 	break;
 	case'getticketsupportajukansimpan':
+		if(!ticketBisaDiubah(getTicket($param['idhelp']))){
+			exit("Warning: Ticket ini tidak bisa diajukan.");
+		}
 		try {
 			$owlPDO->beginTransaction();
 		
@@ -637,7 +651,8 @@ switch ($method){
 			$owlPDO->exec($str);
 			
 			for($i=1;$i<=$param['jumlahapproval'];$i++){
-				if($param['persetujuan'][$i]==''){
+				$param['persetujuan'][$i]=(int)$param['persetujuan'][$i];
+				if($param['persetujuan'][$i]==0){
 					throw new PDOException("Persetujuan ".$i." masih kosong.");
 				}
 				
@@ -655,61 +670,146 @@ switch ($method){
 		lastUpdateHelpPopup($param['idhelp']);
 	break;
 	
-	case'getticketsupportclose':
-		$admin=false;
-		$listticket=false;
-		$query = "select * from ".$dbname.".admin_list where username='".$_SESSION['standard']['username']."'";
-		$res = fetchdata($query);
-		if(!empty($res)){			
-			$admin=true;
-			$listticket=true;
+	## Penangan menyelesaikan tiket, pelapor diminta konfirmasi
+	case'getticketsupportselesai':
+		$ticket = getTicket($idhelp);
+		if(!isPetugasTicket($ticket) or $ticket['status']!='0' or $ticket['persetujuan']!='1'){
+			exit("Warning: Anda tidak memiliki otorisasi untuk menyelesaikan ticket ini, atau status ticket sudah berubah.");
 		}
-		
-		$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
-		$res = fetchdata($str);
-		foreach($res as $bar){
-			if($bar['username']==$_SESSION['standard']['username']){
-				$listticket=true;
-			}
+		if(trim(strip_tags($penjelasan,'<img>'))==''){
+			exit("Warning: Catatan penyelesaian tidak boleh kosong.");
 		}
-		$str = "select * from ".$dbname.".owlhelp_ticket_dt where idht='".$param['idhelp']."' order by iddt asc";
-		$res = fetchdata($str);
-		foreach($res as $bar){
-			if($bar['pictindaklajut']==$_SESSION['standard']['userid']){
-				$listticket=true;
-			}
-			if($bar['username']==$_SESSION['standard']['username']){
-				$listticket=true;
-			}
-		}	
-		
-		if($listticket==true){			
+		if(strlen($penjelasan)>60000){
+			exit("Warning: Catatan terlalu panjang, gambar mohon dilampirkan sebagai file.");
+		}
+		try {
+			$owlPDO->beginTransaction();
+			$res = fetchdata("select max(iddt) as id from ".$dbname.".owlhelp_ticket_dt");
+			$iddt = ($res[0]['id']>0) ? $res[0]['id']+1 : 1;
 			$data = array(
-				'solveddate'=> date("Y-m-d H:i:s"),
-				'solvedby'  => $_SESSION['standard']['userid'],
-				'status'    => '1'
+				'iddt'           => $iddt,
+				'date'           => date("Y-m-d H:i:s"),
+				'username'       => $_SESSION['standard']['username'],
+				'description'    => addslashes("Ticket diselesaikan oleh : <b>".$_SESSION['standard']['username']."</b>, catatan penyelesaian :<br>".$penjelasan),
+				'pictindaklajut' => '',
+				'idht'           => $idhelp
 			);
-			$where = "id='".$param['idhelp']."'";
-			$str = updateQuery($dbname,'owlhelp_ticket',$data,$where);
-			//exit("error".print_r($param));
-			$owlPDO->exec($str);
-			
-			lastUpdateHelpPopup($param['idhelp']);
-		}else{
-			exit("Warning: Anda tidak memiliki otorisasi untuk menutup ticket ini.");
-		}
-		
-		
+			$owlPDO->exec(insertQuery($dbname,'owlhelp_ticket_dt',$data,array_keys($data)));
+			$tempfile = simpanLampiranTicket($idhelp,$idhelp."_".$iddt."_",$valid_ext);
+			if($tempfile!=''){
+				$owlPDO->exec(updateQuery($dbname,'owlhelp_ticket_dt',array('file'=>$tempfile),"idht='".$idhelp."' and iddt='".$iddt."'"));
+			}
+			$jumlah = $owlPDO->exec("update ".$dbname.".owlhelp_ticket set status='4',selesaidate='".date("Y-m-d H:i:s")."',selesaiby='".(int)$_SESSION['standard']['userid']."',
+				responsdate=ifnull(responsdate,'".date("Y-m-d H:i:s")."'),popup=0 where id='".$idhelp."' and status='0'");
+			if($jumlah<1){
+				throw new PDOException("Status ticket sudah berubah, silakan buka ulang.");
+			}
+			$owlPDO->commit();
+		} catch (PDOException $e) {$owlPDO->rollback();echo "Error, " . addslashes($e->getMessage());die();}
+
+		lastUpdateHelpPopup($idhelp);
+		kabariTicket($idhelp,'selesai',$penjelasan);
 	break;
-	
-	case'getticketsupporttolak':
-		$admin=false;
-		$listticket=false;
-		$query = "select * from ".$dbname.".admin_list where username='".$_SESSION['standard']['username']."'";
-		$res = fetchdata($query);
-		if(!empty($res)){			
-			$admin=true;
-			$listticket=true;
+
+	## Solved : oleh pelapor dengan penilaian 1-5, atau oleh penangan (IT) tanpa penilaian.
+	## Pelapor juga bisa memberi penilaian kemudian untuk tiket yang di-Solved oleh IT.
+	case'getticketsupportkonfirmasi':
+		$ticket  = getTicket($idhelp);
+		$pemilik = isPemilikTicket($ticket);
+		$petugas = isPetugasTicket($ticket);
+		$rating  = (int)checkPostGet('rating','0');
+		$ulasan  = trim(strip_tags(checkPostGet('ulasan','')));
+		if(strlen($ulasan)>500){
+			exit("Warning: Catatan penilaian maksimal 500 karakter.");
+		}
+		if(empty($ticket) or $ticket['persetujuan']!='1'){
+			exit("Warning: Ticket tidak ditemukan atau belum diposting.");
+		}
+		if($pemilik and in_array($ticket['status'],['0','4'],true)){
+			if($rating<1 or $rating>5){
+				exit("Warning: Pilih penilaian 1 sampai 5.");
+			}
+			$jumlah = $owlPDO->exec("update ".$dbname.".owlhelp_ticket set status='1',solveddate='".date("Y-m-d H:i:s")."',solvedby='".(int)$_SESSION['standard']['userid']."',
+				rating='".$rating."',ratingcatatan='".addslashes($ulasan)."',popup=1 where id='".$idhelp."' and status in ('0','4')");
+			$catatan = "Penilaian ".$rating." dari 5".($ulasan!='' ? " : ".htmlspecialchars($ulasan) : "");
+		}elseif($petugas and in_array($ticket['status'],['0','4'],true)){
+			$jumlah = $owlPDO->exec("update ".$dbname.".owlhelp_ticket set status='1',solveddate='".date("Y-m-d H:i:s")."',solvedby='".(int)$_SESSION['standard']['userid']."',
+				selesaidate=ifnull(selesaidate,'".date("Y-m-d H:i:s")."'),selesaiby=ifnull(selesaiby,'".(int)$_SESSION['standard']['userid']."'),
+				responsdate=ifnull(responsdate,'".date("Y-m-d H:i:s")."'),popup=0 where id='".$idhelp."' and status in ('0','4')");
+			$catatan = "Ticket ditandai Solved oleh IT.";
+		}elseif($pemilik and $ticket['status']=='1' and (int)$ticket['rating']==0){
+			if($rating<1 or $rating>5){
+				exit("Warning: Pilih penilaian 1 sampai 5.");
+			}
+			$owlPDO->exec("update ".$dbname.".owlhelp_ticket set rating='".$rating."',ratingcatatan='".addslashes($ulasan)."' where id='".$idhelp."' and rating=0");
+			break;
+		}else{
+			exit("Warning: Anda tidak dapat menandai ticket ini Solved, atau status ticket sudah berubah.");
+		}
+		if($jumlah<1){
+			exit("Warning: Status ticket sudah berubah, silakan buka ulang.");
+		}
+		lastUpdateHelpPopup($idhelp);
+		kabariTicket($idhelp,'solved',$catatan);
+	break;
+
+	## Pelapor menyatakan masalah belum beres, tiket kembali Dalam Proses
+	case'getticketsupportbukaulang':
+		$ticket = getTicket($idhelp);
+		if(!isPemilikTicket($ticket) or $ticket['status']!='4'){
+			exit("Warning: Hanya pelapor yang dapat membuka kembali ticket ini, atau status ticket sudah berubah.");
+		}
+		if(trim(strip_tags($penjelasan,'<img>'))==''){
+			exit("Warning: Jelaskan bagian yang belum beres.");
+		}
+		if(strlen($penjelasan)>60000){
+			exit("Warning: Penjelasan terlalu panjang, gambar mohon dilampirkan sebagai file.");
+		}
+		try {
+			$owlPDO->beginTransaction();
+			$res = fetchdata("select max(iddt) as id from ".$dbname.".owlhelp_ticket_dt");
+			$iddt = ($res[0]['id']>0) ? $res[0]['id']+1 : 1;
+			$data = array(
+				'iddt'           => $iddt,
+				'date'           => date("Y-m-d H:i:s"),
+				'username'       => $_SESSION['standard']['username'],
+				'description'    => addslashes("Ticket dibuka kembali oleh : <b>".$_SESSION['standard']['username']."</b>, karena :<br>".$penjelasan),
+				'pictindaklajut' => '',
+				'idht'           => $idhelp
+			);
+			$owlPDO->exec(insertQuery($dbname,'owlhelp_ticket_dt',$data,array_keys($data)));
+			$tempfile = simpanLampiranTicket($idhelp,$idhelp."_".$iddt."_",$valid_ext);
+			if($tempfile!=''){
+				$owlPDO->exec(updateQuery($dbname,'owlhelp_ticket_dt',array('file'=>$tempfile),"idht='".$idhelp."' and iddt='".$iddt."'"));
+			}
+			$jumlah = $owlPDO->exec("update ".$dbname.".owlhelp_ticket set status='0',selesaidate=null,selesaiby=null,popup=1,bukaulang=bukaulang+1 where id='".$idhelp."' and status='4'");
+			if($jumlah<1){
+				throw new PDOException("Status ticket sudah berubah, silakan buka ulang.");
+			}
+			$owlPDO->commit();
+		} catch (PDOException $e) {$owlPDO->rollback();echo "Error, " . addslashes($e->getMessage());die();}
+
+		lastUpdateHelpPopup($idhelp);
+		kabariTicket($idhelp,'bukaulang',$penjelasan);
+	break;
+
+	## Penangan mengatur prioritas
+	case'gantiprioritasticket':
+		$ticket = getTicket($idhelp);
+		$prioritas = (string)checkPostGet('prioritas','');
+		if(!isPetugasTicket($ticket) or !in_array($ticket['status'],['0','4'],true)){
+			exit("Warning: Anda tidak memiliki otorisasi untuk mengubah prioritas ticket ini.");
+		}
+		if(!array_key_exists($prioritas,TICKET_PRIORITAS)){
+			exit("Warning: Prioritas tidak valid.");
+		}
+		$owlPDO->exec("update ".$dbname.".owlhelp_ticket set prioritas='".(int)$prioritas."' where id='".$idhelp."'");
+	break;
+		case'getticketsupporttolak':
+		$ticket = getTicket($idhelp);
+		$admin = (isPetugasTicket($ticket) and $ticket['status']=='0');
+		if(trim(strip_tags($penjelasan,'<img>'))==''){
+			exit("Warning: Penjelasan tidak boleh kosong.");
 		}
 		if($admin==true){
 			try {
@@ -729,7 +829,7 @@ switch ($method){
 					'iddt'            => $iddt,
 					'date'            => date("Y-m-d H:i:s"),
 					'username'        => $_SESSION['standard']['username'],
-					'description'     => $tambahan.$penjelasan,
+					'description'     => addslashes($tambahan.$penjelasan),
 					'pictindaklajut'  => $tindaklanjut,
 					'idht'            => $idhelp
 				);
@@ -737,55 +837,11 @@ switch ($method){
 				$owlPDO->exec($str);
 				
 				
-				$countfiles = @count($_FILES['file']['name']);
-				if($countfiles>5){
-					throw new PDOException("Jumlah maksimal hanya 5 file.");
-				}
-				if($countfiles>0){
-					for($i=0;$i < $countfiles;$i++){
-						$filesize+=$_FILES['file']['size'][$i];
-					}
-					if($filesize>250000000){
-						throw new PDOException("File size terlalu besar (".formatBytes($filesize).").");
-					}
-					
-					$path="fileupload/owlreport/".$idhelp."/";
-					if (!file_exists($path)) {
-						mkdir($path, 0777, true);
-					}
-					$tempfile="";
-					for($i=0;$i < $countfiles;$i++){
-						$file_tmpname= file_get_contents($_FILES['file']['tmp_name'][$i]);
-						$filename    = $_FILES['file']['name'][$i];
-						
-						$file_extension = pathinfo($path.$filename, PATHINFO_EXTENSION);
-						$file_extension = strtolower($file_extension);
-						
-						if($_FILES['file']['error'][$i]==0){
-							$filename = $idhelp."_".$iddt."_".$filename;
-							$tempfile.=$filename."|";
-							
-							if(file_exists($path.$filename)) {
-								unlink($path.$filename);
-							}
-							if(in_array($file_extension,$valid_ext)){
-								file_put_contents($path.$filename,$file_tmpname);
-							}else{
-								throw new PDOException("File tidak diizinkan.");
-							}
-						}
-					}
-					
-					
-					$data = array(
-						'file'    => $tempfile
-					);
-					$where = "idht='".$idhelp."' and iddt='".$iddt."'";
-					$str = updateQuery($dbname,'owlhelp_ticket_dt',$data,$where);
+				$tempfile = simpanLampiranTicket($idhelp,$idhelp."_".$iddt."_",$valid_ext);
+				if($tempfile!=''){
+					$str = updateQuery($dbname,'owlhelp_ticket_dt',array('file'=>$tempfile),"idht='".$idhelp."' and iddt='".$iddt."'");
 					$owlPDO->exec($str);
-					
 				}
-				
 				
 				$data = array(
 					'solveddate'=> date("Y-m-d H:i:s"),
@@ -793,6 +849,7 @@ switch ($method){
 					'status'    => '3'
 				);
 				$where = "id='".$idhelp."'";
+				$owlPDO->exec("update ".$dbname.".owlhelp_ticket set responsdate=ifnull(responsdate,'".date("Y-m-d H:i:s")."') where id='".$idhelp."'");
 				$str = updateQuery($dbname,'owlhelp_ticket',$data,$where);
 				// exit("error".print_r($str));
 				$owlPDO->exec($str);
@@ -802,46 +859,8 @@ switch ($method){
 				$owlPDO->commit();
 			} catch (PDOException $e) {$owlPDO->rollback();echo "Error, " . addslashes($e->getMessage());die();}
 			
-			if($tindaklanjut!=''){
-				$str = "select * from ".$dbname.".owlhelp_ticket where 1=1 and id= ".$idhelp."";
-				$res = fetchdata($str);
-				$info_menu = $res[0]['info_menu'];
-				$subject = $res[0]['subject'];
-				$description = nl2br($res[0]['description']);
-				
-				$textx="<html>
-					<head>
-						<body>
-							Dengan Hormat,
-							<br>
-							<br>
-							Ada ticket support yang perlu bapak/ibu tindak lanjuti, sebagai berikut :
-							<br>
-							<br>
-							<b>Nomor :</b> #".$idhelp."<br>
-							<b>Path Menu :</b> ".getNamaMenu2($info_menu)."<br>
-							<b>Judul :</b> ".$subject."<br>
-							<b>Penjelasan :</b> ".$description."<br>
-							<b>Balasan dari :</b> ".$_SESSION['standard']['username']." ".date("Y-m-d H:i:s")."<br>
-							<i>".$penjelasan."</i><br><br>
-							Demikian disampaikan, terima kasih.<br>
-							Salam,
-							
-							<br><br><br>
-							<i>Pesan ini dikirim otomatis, untuk membalas silahkan buka https://owl.ksp-agro.com kemudian menu : My Account - Ticket Report atau masuk ke menu : ".getNamaMenu2($info_menu)." kemudian click <b>Help</b> kemudian click <b>Report/Add Ticket</b></i>
-						</body>
-					</head>
-			   </html>
-				";
-				
-				$to = getUserEmail($tindaklanjut);
-				$subjectx="[Notifikasi]Ticket Support Nomor  #".$idhelp."";
-				if(isset($to)){
-					$kirim = kirimEmail($to, '', $subjectx, $textx);
-				}
-			}
-			
 			lastUpdateHelpPopup($idhelp);
+			kabariTicket($idhelp,'tolak',$penjelasan,$tindaklanjut);
 				
 		}else{
 			exit("Warning: Anda tidak memiliki otorisasi untuk menutup ticket ini.");
@@ -849,13 +868,15 @@ switch ($method){
 	break;
 	
 	case'openConvhelppopup':
-		$admin=false;
-		$query = "select * from ".$dbname.".admin_list where username='".$_SESSION['standard']['username']."'";
-		$res = fetchdata($query);
-		if(!empty($res)){			
-			$admin=true;
+		$no=0;$n='';$usertindaklanjut='';
+		$ticket = getTicket($param['idhelp']);
+		if(empty($ticket)){
+			exit("Warning: Ticket tidak ditemukan.");
 		}
-		
+		$admin = isPetugasTicket($ticket);
+		if($admin==false and ptTicket($ticket)!=$ptUser and !isPemilikTicket($ticket) and !ticketBisaDibalas($ticket)){
+			exit("Warning: Anda tidak memiliki otorisasi untuk membuka ticket ini.");
+		}
 		$listticket=false;
 		$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
 		$res = fetchdata($str);
@@ -866,8 +887,14 @@ switch ($method){
 			
 			$tab="<fieldset style=background-color:#c8e6f7;>";
 			$tab.="<legend style=background-color:#92d6fc><i>Report By: ".$bar['username']." at: ".$bar['date']."</i></legend>";
-			$tab.="<br><label><b><i>Subject: ".$bar['subject']."</i></b></label>";
+			$tab.="<br><label><b><i>Subject: ".htmlspecialchars($bar['subject'])."</i></b></label>";
+			if($admin==true){
+				$tab.="<br><label>".linkWaTicket($bar['nohandphone'],$bar['id'])."</label>";
+			}
 			$tab.="<br><label><b><i>Jenis: ".$enum_fields[$bar['category_ticket']]."</i></b></label>";
+			$stTicket = statusTicket($bar,true);
+			$tab.="<br><label><b><i>Status: <span style='color:".$stTicket[2].";'>".$stTicket[1]."</span></i></b></label>";
+			$tab.="<br><label><b><i>Prioritas: </i></b>".prioritasTicket($bar,$admin,$bar['info_menu'])."</label>";
 			if($bar['userinput']!=''){				
 				$tab.="<br><label><b><i>User Input: ".$bar['userinput']."</i></b></label>";
 				$tab.="<br><label><b><i>Kode Org: ".getNamaOrg($bar['kodeorg'])."</i></b></label>";
@@ -1018,9 +1045,13 @@ switch ($method){
 					<tr>
 						<td align=center colspan=2>";
 							if($admin==true and $adadetail==false){
-								$tab.="<button onclick=getticketsupporttolak('".$param['idhelp']."'); style='height:30px;background-color:#e74c3c;color:white;border-color:#e74c3c;".$tmblsimpan."' class=mybutton name=preview id=preview>Tolak</button>";								
-							}else{								
-								$tab.="<button title='Click untuk menutup ticket' style='height:30px;background-color:green;color:white;border-color:#e74c3c;".$tmblsimpan."' class=mybutton onclick=getticketsupportclose(".$param['idhelp'].",".$info_menu.")>Close Ticket</button>";
+								$tab.="<button onclick=getticketsupporttolak('".$param['idhelp']."'); style='height:30px;background-color:#e74c3c;color:white;border-color:#e74c3c;".$tmblsimpan."' class=mybutton>Tolak</button>";
+							}
+							if($admin==true){
+								$tab.="<button title='Isi catatan penyelesaian di kolom Penjelasan, lalu pelapor diminta konfirmasi' style='height:30px;background-color:#2e86c1;color:white;border-color:#2e86c1;' class=mybutton onclick=getticketsupportselesai('".$param['idhelp']."','".(int)$info_menu."')>Selesai</button>";
+								$tab.="<button title='Langsung tutup ticket tanpa menunggu konfirmasi pelapor' style='height:30px;background-color:#26a69a;color:white;border-color:#26a69a;' class=mybutton onclick=solvedolehit('".$param['idhelp']."','".(int)$info_menu."')>Solved</button>";
+							}elseif(isPemilikTicket($ticket)){
+								$tab.="<button title='Masalah sudah beres, tutup ticket' style='height:30px;background-color:green;color:white;border-color:green;' class=mybutton onclick=formkonfirmasiticket('".$param['idhelp']."','".(int)$info_menu."')>Tutup Ticket</button>";
 							}
 							$tab.="<button onclick=simpanreporthelppopup2('".$param['idhelp']."'); style='height:30px;".$tmblsimpan."' class=mybutton name=preview id=preview>Simpan</button>";
 					$tab.="</td>
@@ -1028,16 +1059,42 @@ switch ($method){
 				</table>
 			";
 			$tab.="</fieldset>";
+		}elseif($status==4){
+			$tab.="<fieldset style=background-color:#d6eaf8;>";
+			$tab.="<legend style=background-color:#2e86c1;color:white;><i>Selesai oleh IT, menunggu konfirmasi pelapor</i></legend>";
+			$tab.="<br><label>Diselesaikan oleh <b>".getKary($ticket['selesaiby'])."</b> pada <b>".date('d-m-Y H:i',strtotime($ticket['selesaidate']))."</b>.</label>";
+			$tab.="<br><label>Ticket menjadi Solved setelah pelapor mengonfirmasi, atau ditandai Solved oleh IT.</label><br><br>";
+			if($admin==true and !isPemilikTicket($ticket)){
+				$tab.="<button style='height:30px;background-color:#26a69a;color:white;border-color:#26a69a;' class=mybutton onclick=solvedolehit('".$param['idhelp']."','".(int)$info_menu."')>Tandai Solved</button><br><br>";
+			}
+			if(isPemilikTicket($ticket)){
+				$tab.="<table border=0 cellpadding=2 cellspacing=1 style=width:100%>
+					<tr><td width=200px><b>Masalah sudah beres?</b></td><td>".pilihanRatingTicket()."</td></tr>
+					<tr><td>Catatan penilaian</td><td><input type=text id=ulasanticket maxlength=500 class=myinputtext style='width:98%;' placeholder='Opsional'></td></tr>
+					<tr><td></td><td><button style='height:30px;background-color:green;color:white;border-color:green;' class=mybutton onclick=konfirmasiticket('".$param['idhelp']."','".(int)$info_menu."')>Ya, Sudah Beres (Solved)</button></td></tr>
+					<tr><td colspan=2><hr>Kalau belum beres, jelaskan bagian yang masih bermasalah lalu klik Buka Lagi :</td></tr>
+					<tr><td colspan=2><textarea rows=6 class=ckeditor id=penjelasanhelppopup2 name=penjelasanhelppopup2 style='width:98%;'></textarea></td></tr>
+					<tr><td nowrap colspan=2>File : <input id=fileshelppopup2 name=fileshelppopup2[] type=file multiple><input type=hidden id=tindaklanjut value=''></td></tr>
+					<tr><td colspan=2 align=center><button style='height:30px;background-color:#e67e22;color:white;border-color:#e67e22;' class=mybutton onclick=bukaulangticket('".$param['idhelp']."','".(int)$info_menu."')>Belum Beres, Buka Lagi</button></td></tr>
+				</table>";
+			}
+			$tab.="</fieldset>";
 		}elseif($status==1){
 			$tab.="<fieldset style=background-color:#cff7cd;>";
-			$tab.="<legend style=background-color:green><i>Closed / Solved</i></legend>";
-			$tab.="<br><label>Ticket telah ditutup pada :</label>";
-			$tab.="<br><br><label>Tanggal : <b>".$solveddate."</b></label>";
-			$tab.="<br><br><label>Oleh : <b>".getKary($solvedby)."</b></label>";
+			$tab.="<legend style=background-color:green;color:white;><i>Solved</i></legend>";
+			$tab.="<br><label>Tanggal : <b>".$solveddate."</b></label>";
+			$tab.="<br><br><label>Solved oleh : <b>".getKary($solvedby)."</b></label>";
+			if($ticket['rating']>0){
+				$tab.="<br><br><label>Penilaian pelapor : <b style='color:#d4a017;'>".str_repeat('&#9733;',(int)$ticket['rating'])."</b><span style='color:#bbb;'>".str_repeat('&#9733;',5-(int)$ticket['rating'])."</span> (".(int)$ticket['rating']."/5)</label>";
+				if($ticket['ratingcatatan']!=''){
+					$tab.="<br><label>Catatan : ".htmlspecialchars($ticket['ratingcatatan'])."</label>";
+				}
+			}elseif(isPemilikTicket($ticket)){
+				$tab.="<br><br><b>Beri penilaian penanganan ticket ini :</b><br>".pilihanRatingTicket()."<br><input type=text id=ulasanticket maxlength=500 class=myinputtext style='width:60%;' placeholder='Catatan penilaian (opsional)'> <button class=mybutton onclick=konfirmasiticket('".$param['idhelp']."','".(int)$info_menu."')>Kirim Penilaian</button>";
+			}
 			$tab.="</fieldset>";
 		}
-		
-		echo $tab;
+				echo $tab.TICKET_OK;
 	break;
 	case'showhelppopup':
 		$wh="";
@@ -1239,20 +1296,27 @@ switch ($method){
 	case'tambahreporthelppopup':
 		
 		$tentang=$penjelasan="";
-		$jenis="5";
+		$jenis="2";
+		$userinput=$kodeorginput=$optorg=$n="";
+		$no=0;
+		$ticketEdit=[];
+		$nowa=waTerakhir();
 		if($param['action']=='edit'){
-			$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
-			$res = fetchdata($str);
-			foreach($res as $bar){				
-				$tentang=htmlentities($bar['subject']);
-				$penjelasan=htmlentities($bar['description']);
-				$jenis=$bar['category_ticket'];
-				$userinput=$bar['userinput'];
-				$kodeorginput=$bar['kodeorg'];
+			$ticketEdit=getTicket($param['idhelp']);
+			if(!ticketBisaDiubah($ticketEdit)){
+				exit("Warning: Ticket ini tidak bisa diubah.");
 			}
+			$tentang=htmlspecialchars($ticketEdit['subject'],ENT_QUOTES);
+			$penjelasan=htmlspecialchars($ticketEdit['description']);
+			$jenis=$ticketEdit['category_ticket'];
+			$userinput=$ticketEdit['userinput'];
+			$kodeorginput=$ticketEdit['kodeorg'];
+			$nowa=normalisasiWa($ticketEdit['nohandphone']);
 		}
-		
-		// echo"<pre>";
+		if($jenis!='5' and !unpostingAktif()){
+			unset($enum_fields['5']);
+		}
+				// echo"<pre>";
 		// print_r($param);
 		// $table = 'owlhelp_ticket';
 		// $field = 'category_ticket';
@@ -1292,11 +1356,11 @@ switch ($method){
 						<input id=idhelptambahhelppopup style=display:none value=".$param['idhelp'].">
 					</tr>
 					<tr>
-						<td><input placeholder=required class=myinputtext maxlength=400 id=tentanghelppopup onkeypress='return tanpa_kutip(event)' style='padding-left:15px;width:95%;height:30px' value=".$tentang."></td>
+						<td><input placeholder=required class=myinputtext maxlength=100 id=tentanghelppopup onkeypress='return tanpa_kutip(event)' style='padding-left:15px;width:95%;height:30px' value='".$tentang."'></td>
 						
 						<td style=width:60% colspan=2><div style='border: 0.5px solid #000;border-radius:5px;min-height:33px;vertical-align:text-bottom;width:99%'><table><tr><td></td></tr><tr>";
 							foreach($enum_fields as $key => $value){
-								if($st[$key]==''){
+								if(empty($st[$key])){
 									$st[$key]=$st[1];
 								}
 								if($jenis==$key){									
@@ -1393,6 +1457,12 @@ switch ($method){
 					</tr>
 					";
 					echo"<tr>
+						<td colspan=3>No WhatsApp :</td>
+					</tr>
+					<tr>
+						<td colspan=3><input placeholder='08xxxxxxxxxx' class=myinputtext maxlength=20 id=nohandphonehelppopup onkeypress='return tanpa_kutip(event)' style='padding-left:15px;width:250px;height:30px' value='".$nowa."'> <i>Contoh: 081234567890, dipakai Tim IT untuk menghubungi Anda.</i></td>
+					</tr>
+					<tr>
 						<td nowrap style=padding-right:8px;>Penjelasan :</td>
 						<td colspan=2 nowrap><span ".$st0.">Agar seluruh fitur dapat berjalan dengan baik disarankan menggunakan tampilan full screen, click icon </span>
 							<span id='cke_787' class='cke_toolbar' aria-labelledby='cke_787_label' role='toolbar'><span id='cke_787_label' class='cke_voice_label'>Tools</span><span class='cke_toolbar_start'></span><span class='cke_toolgroup' role='presentation'><a id='cke_788' class='cke_button cke_button__maximize cke_button_off' title='Maximize' tabindex='-1' hidefocus='true' role='button' aria-labelledby='cke_788_label' aria-describedby='cke_788_description' aria-haspopup='false' aria-disabled='false'><span class='cke_button_icon cke_button__maximize_icon' style='background-image:url('http://localhost/ksp/ckeditor/plugins/icons.png?t=JB9C');background-position:0 -672px;background-size:auto;'>&nbsp;</span><span id='cke_788_label' class='cke_button_label cke_button__maximize_label' aria-hidden='false'>Maximize</span><span id='cke_788_description' class='cke_button_label' aria-hidden='false'></span></a></span><span class='cke_toolbar_end'></span></span>
@@ -1410,7 +1480,7 @@ switch ($method){
 					<tr>
 						<td colspan=3>";
 						
-						if($bar['file']!= null){
+						if(!empty($ticketEdit['file'])){
 							$path="fileupload/owlreport/".$param['idhelp']."/";
 							echo"<table class='sortable' cellspacing='1' cellpadding=3 border='0'>
 								<thead>
@@ -1422,14 +1492,14 @@ switch ($method){
 							</thead>
 							<tbody>";
 							
-							$fileT=explode("|",$bar['file']);
+							$fileT=explode("|",$ticketEdit['file']);
 							foreach($fileT as $filename){
 								if($filename!=''){
 									$no++;
 									echo"<tr class=rowcontent>";
 									echo"<td align=center>".$no."</td>";
 									echo"<td>".$filename."</td>";
-									echo"<td align=center width=20px><img src=images/application/application_delete.png class=zImgBtn  title='Delete' onclick=\"delfilereporthelppopup('".$param['idmenu']."','".$bar['id']."','".$filename."');\" ></td>";
+									echo"<td align=center width=20px><img src=images/application/application_delete.png class=zImgBtn  title='Delete' onclick=\"delfilereporthelppopup('".$param['idmenu']."','".$ticketEdit['id']."','".$filename."');\" ></td>";
 									echo"</tr>";
 								}
 							}
@@ -1449,7 +1519,7 @@ switch ($method){
 					</tr>
 				</table>
 			</td></table>
-		";
+		".TICKET_OK;
 	
 	break;
 	case'getinfohelppopup':
@@ -1478,10 +1548,13 @@ switch ($method){
 			if($bar['iddt']>$param['iddt']){
 				exit("Error : Tidak bisa dihapus.");
 			}
-			if($bar['iddt']=$param['iddt']){
+			if($bar['iddt']==$param['iddt']){
 				$tempfile=$bar['file'];
 			}
 			$date=$bar['date'];
+			if(strtolower($bar['username'])!=strtolower($_SESSION['standard']['username'])){
+				exit("Error : Anda tidak memiliki otorisasi.");
+			}
 		}
 		
 		$selisih = (((strtotime (date('Y-m-d H:i:s')) - strtotime ($date)))/(60));
@@ -1506,7 +1579,9 @@ switch ($method){
 	break;
 	
 	case'delreporthelppopup':
-		getOtorisasiHelpPopup($param);
+		if(!ticketBisaDiubah(getTicket($param['idhelp']))){
+			exit("Warning: Ticket ini tidak bisa dihapus.");
+		}
 		$path="fileupload/owlreport/".$param['idhelp']."/";
 		
 		$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
@@ -1519,7 +1594,7 @@ switch ($method){
 			$fileT = explode("|",$tempfile);
 			foreach($fileT as $filename){
 				$file = $path.$filename;
-				if(file_exists($file)){
+				if($filename!='' and file_exists($file)){
 					@unlink($file);
 				}
 			}
@@ -1532,6 +1607,9 @@ switch ($method){
 		
 	break;
 	case'delfilereporthelppopup':
+		if(!ticketBisaDiubah(getTicket($param['id']))){
+			exit("Warning: Ticket ini tidak bisa diubah.");
+		}
 		$path="fileupload/owlreport/".$param['id']."/";
 	
 		
@@ -1564,15 +1642,46 @@ switch ($method){
 	break;
 	
 	case'simpanreporthelppopup':
+		if($tentang=='' or mb_strlen($tentang)>100){
+			exit("Error: Subject harus diisi, maksimal 100 karakter.");
+		}
+		if(trim(strip_tags($penjelasan,'<img>'))==''){
+			exit("Error: Penjelasan tidak boleh kosong.");
+		}
+		if(strlen($penjelasan)>60000){
+			exit("Error: Penjelasan terlalu panjang, gambar mohon dilampirkan sebagai file.");
+		}
+		if(!isset($enum_fields[$jenis]) or ($jenis=='5' and !unpostingAktif())){
+			exit("Error: Jenis ticket tidak valid.");
+		}
+		$nohandphone = normalisasiWa($nohandphone);
+		if($nohandphone==''){
+			exit("Error: No WhatsApp tidak valid, contoh 081234567890.");
+		}
+		if($idmenu<=0){
+			exit("Error: Menu tidak boleh kosong.");
+		}
+		if($action=='edit' and !ticketBisaDiubah(getTicket($idhelp))){
+			exit("Error: Ticket ini tidak bisa diubah.");
+		}
+		if($jenis!='5'){
+			## PT tiket mengikuti unit pelapor
+			$userinput = '';
+			$kodeorg   = $_SESSION['empl']['lokasitugas'];
+		}
+		if(!ptTicketAktif(getindukPT(addslashes(substr($kodeorg,0,4))))){
+			exit("Error: Fitur Ticket belum aktif untuk PT ini.");
+		}
+		$tentangDb    = addslashes($tentang);
+		$penjelasanDb = addslashes($penjelasan);
+		$userinput    = addslashes($userinput);
+		$kodeorg      = addslashes($kodeorg);
 		try {
 		$owlPDO->beginTransaction();
-			$persetujuan=0;
-			if($jenis!=0){
-				//$persetujuan='1';
-			}
-			
-			if($jenis !=2){				
-				$str = "select * from ".$dbname.".owlhelp_ticket where info_menu='".$idmenu."' and category_ticket!='2' and persetujuan='1' and status='0' and pic_client='".$_SESSION['standard']['userid']."'";
+			## hanya Unposting yang perlu diajukan dulu, jenis lain langsung masuk ke IT
+			$persetujuan = ($jenis=='5') ? 0 : 1;
+						if($jenis !=2){				
+				$str = "select * from ".$dbname.".owlhelp_ticket where info_menu='".$idmenu."' and category_ticket!='2' and persetujuan='1' and status='0' and pic_client='".$_SESSION['standard']['userid']."' and id!='".($action=='edit' ? $idhelp : 0)."'";
 				$res = fetchdata($str);
 				if(count($res)>=2){
 					throw new PDOException("Masih ada ticket yang terbuka / aktif untuk menu ini sebanyak <b>".count($res)."</b> ticket, anda tidak diizinkan untuk menambah ticket baru.");
@@ -1596,13 +1705,14 @@ switch ($method){
 				$data = array(
 					'id'              => $idhelp,
 					'info_menu'       => $idmenu,
-					'subject'         => $tentang,
-					'description'     => $penjelasan,
+					'subject'         => $tentangDb,
+					'description'     => $penjelasanDb,
 					'date'            => date("Y-m-d H:i:s"),
 					'username'        => $_SESSION['standard']['username'],
 					'persetujuan'     => $persetujuan,
 					'userinput'       => $userinput,
 					'kodeorg'         => $kodeorg,
+					'nohandphone'     => $nohandphone,
 					'status'          => '0',
 					'category_ticket' => $jenis,
 					'pic_client'      => $_SESSION['standard']['userid']
@@ -1612,13 +1722,14 @@ switch ($method){
 			}else{
 				$data = array(
 					'info_menu'       => $idmenu,
-					'subject'         => $tentang,
-					'description'     => $penjelasan,
+					'subject'         => $tentangDb,
+					'description'     => $penjelasanDb,
 					'date'            => date("Y-m-d H:i:s"),
 					'username'        => $_SESSION['standard']['username'],
 					'persetujuan'     => $persetujuan,
 					'userinput'       => $userinput,
 					'kodeorg'         => $kodeorg,
+					'nohandphone'     => $nohandphone,
 					'status'          => '0',
 					'category_ticket' => $jenis,
 					'pic_client'      => $_SESSION['standard']['userid']
@@ -1629,73 +1740,34 @@ switch ($method){
 				$owlPDO->exec($str);
 			}
 			
-			$countfiles = @count($_FILES['file']['name']);
-			if($countfiles>5){
-				throw new PDOException("Jumlah maksimal hanya 5 file.");
-			}
-			if($countfiles>0){
-				for($i=0;$i < $countfiles;$i++){
-					$filesize+=$_FILES['file']['size'][$i];
-				}
-				if($filesize>250000000){
-					throw new PDOException("File size terlalu besar (".formatBytes($filesize).").");
-				}
-				
-				$path="fileupload/owlreport/".$idhelp."/";
-				if (!file_exists($path)) {
-					mkdir($path, 0777, true);
-				}	
-				$tempfile="";
-				for($i=0;$i < $countfiles;$i++){
-					$file_tmpname= file_get_contents($_FILES['file']['tmp_name'][$i]);
-					$filename    = $_FILES['file']['name'][$i];
-					
-					$file_extension = pathinfo($path.$filename, PATHINFO_EXTENSION);
-					$file_extension = strtolower($file_extension);
-					
-					if($_FILES['file']['error'][$i]==0){
-						$filename = $idhelp."_".$filename;
-						$tempfile.=$filename."|";
-						
-						if(file_exists($path.$filename)) {
-							unlink($path.$filename);
-						}
-						if(in_array($file_extension,$valid_ext)){
-							file_put_contents($path.$filename,$file_tmpname);
-						}else{
-							throw new PDOException("File tidak diizinkan.");
-						}
-					}
-				}
-				
-				$data = array(
-					'file'    => $tempfile
-				);
-				$where = "id='".$idhelp."'";
-				$str = updateQuery($dbname,'owlhelp_ticket',$data,$where);
+			$tempfile = simpanLampiranTicket($idhelp,$idhelp."_",$valid_ext);
+			if($tempfile!=''){
+				$lama = getTicket($idhelp);
+				$str = updateQuery($dbname,'owlhelp_ticket',array('file'=>gabungLampiranTicket($lama['file'],$tempfile)),"id='".$idhelp."'");
 				$owlPDO->exec($str);
 			}
-			
-			
-			## CREATE NOTIFICATION
-			$str = "select * from ".$dbname.".setup_notification_dt where kodejenis='TICKET'";
-			$res = fetchdata($str);
-			foreach($res as $bar){
-				$isi = "Jenis : ".$enum_fields[$jenis]."<br>Dari : ".$_SESSION['standard']['username']."<br> Tentang : ".$tentang;
-				$str = "insert into ".$dbname.".list_notification (kodetransaksi,kodenotification,detail,karyawanid,readnotif,shownotif,tanggal) values ('".$idhelp."','TICKET','".$isi."','".$bar['karyawanid']."','0','0','".date('Y-m-d H:i:s')."')";
-				$owlPDO->exec($str);
-			}
-			
 			
 			#execute
 			$owlPDO->commit();
 		} catch (PDOException $e) {$owlPDO->rollback();echo "Error, " . addslashes($e->getMessage());die();}
 		
 		lastUpdateHelpPopup($idhelp);
+		if($persetujuan==1){
+			kabariTicket($idhelp,'baru');
+		}
 		//exit("error".$idhelp);
 	
 	break;
 	case'simpanreporthelppopup2':
+		if(!ticketBisaDibalas(getTicket($idhelp))){
+			exit("Warning: Anda tidak memiliki otorisasi untuk membalas, atau ticket sudah ditutup.");
+		}
+		if(trim(strip_tags($penjelasan,'<img>'))==''){
+			exit("Warning: Penjelasan tidak boleh kosong.");
+		}
+		if(strlen($penjelasan)>60000){
+			exit("Warning: Penjelasan terlalu panjang, gambar mohon dilampirkan sebagai file.");
+		}
 		try {
 		$owlPDO->beginTransaction();
 			
@@ -1711,7 +1783,7 @@ switch ($method){
 				'iddt'            => $iddt,
 				'date'            => date("Y-m-d H:i:s"),
 				'username'        => $_SESSION['standard']['username'],
-				'description'     => $penjelasan,
+				'description'     => addslashes($penjelasan),
 				'pictindaklajut'  => $tindaklanjut,
 				'idht'            => $idhelp
 			);
@@ -1719,124 +1791,20 @@ switch ($method){
 			$owlPDO->exec($str);
 			
 			
-			$countfiles = @count($_FILES['file']['name']);
-			if($countfiles>5){
-				throw new PDOException("Jumlah maksimal hanya 5 file.");
-			}
-			if($countfiles>0){
-				for($i=0;$i < $countfiles;$i++){
-					$filesize+=$_FILES['file']['size'][$i];
-				}
-				if($filesize>250000000){
-					throw new PDOException("File size terlalu besar (".formatBytes($filesize).").");
-				}
-				
-				$path="fileupload/owlreport/".$idhelp."/";
-				if (!file_exists($path)) {
-					mkdir($path, 0777, true);
-				}
-				$tempfile="";
-				for($i=0;$i < $countfiles;$i++){
-					$file_tmpname= file_get_contents($_FILES['file']['tmp_name'][$i]);
-					$filename    = $_FILES['file']['name'][$i];
-					
-					$file_extension = pathinfo($path.$filename, PATHINFO_EXTENSION);
-					$file_extension = strtolower($file_extension);
-					
-					if($_FILES['file']['error'][$i]==0){
-						$filename = $idhelp."_".$iddt."_".$filename;
-						$tempfile.=$filename."|";
-						
-						if(file_exists($path.$filename)) {
-							unlink($path.$filename);
-						}
-						if(in_array($file_extension,$valid_ext)){
-							file_put_contents($path.$filename,$file_tmpname);
-						}else{
-							throw new PDOException("File tidak diizinkan.");
-						}
-					}
-				}
-				
-				
-				$data = array(
-					'file'    => $tempfile
-				);
-				$where = "idht='".$idhelp."' and iddt='".$iddt."'";
-				$str = updateQuery($dbname,'owlhelp_ticket_dt',$data,$where);
+			$tempfile = simpanLampiranTicket($idhelp,$idhelp."_".$iddt."_",$valid_ext);
+			if($tempfile!=''){
+				$str = updateQuery($dbname,'owlhelp_ticket_dt',array('file'=>$tempfile),"idht='".$idhelp."' and iddt='".$iddt."'");
 				$owlPDO->exec($str);
-				
+			}
+			if(isPetugasTicket(getTicket($idhelp))){
+				$owlPDO->exec("update ".$dbname.".owlhelp_ticket set responsdate=ifnull(responsdate,'".date("Y-m-d H:i:s")."') where id='".$idhelp."'");
 			}
 			#execute
 			$owlPDO->commit();
 		} catch (PDOException $e) {$owlPDO->rollback();echo "Error, " . addslashes($e->getMessage());die();}
 		
-		if($tindaklanjut!=''){
-			$str = "select * from ".$dbname.".owlhelp_ticket where 1=1 and id= ".$idhelp."";
-			$res = fetchdata($str);
-			$info_menu = $res[0]['info_menu'];
-			$subject = $res[0]['subject'];
-			$description = nl2br($res[0]['description']);
-			
-			$textx="<html>
-				<head>
-					<body>
-						Dengan Hormat,
-						<br>
-						<br>
-						Ada ticket support yang perlu bapak/ibu tindak lanjuti, sebagai berikut :
-						<br>
-						<br>
-						<b>Nomor :</b> #".$idhelp."<br>
-						<b>Path Menu :</b> ".getNamaMenu2($info_menu)."<br>
-						<b>Judul :</b> ".$subject."<br>
-						<b>Penjelasan :</b> ".$description."<br>
-						<b>Balasan dari :</b> ".$_SESSION['standard']['username']." ".date("Y-m-d H:i:s")."<br>
-						<i>".$penjelasan."</i><br><br>
-						Demikian disampaikan, terima kasih.<br>
-						Salam,
-						
-						<br><br><br>
-						<i>Pesan ini dikirim otomatis, untuk membalas silahkan buka https://owl.ksp-agro.com kemudian menu : My Account - Ticket Report atau masuk ke menu : ".getNamaMenu2($info_menu)." kemudian click <b>Help</b> kemudian click <b>Report/Add Ticket</b></i>
-					</body>
-				</head>
-		   </html>
-			";
-			
-			
-			$to = getUserEmail($tindaklanjut);
-			$subjectx="[Notifikasi]Ticket Support Nomor  #".$idhelp."";
-			if(isset($to)){
-				$kirim = kirimEmail($to, '', $subjectx, $textx);
-			}
-			
-			$telegram = getTelegram($tindaklanjut);
-			
-			if($telegram!=''){
-				$textx="
-					Dengan Hormat,
-					\n
-					\n
-					Ada ticket support yang perlu bapak/ibu tindak lanjuti, sebagai berikut :
-					\n
-					\n
-					<b>Nomor :</b> #".$idhelp."\n
-					<b>Path Menu :</b> ".getNamaMenu2($info_menu)."\n
-					<b>Judul :</b> ".$subject."\n
-					<b>Penjelasan :</b> ".$description."\n
-					<b>Balasan dari :</b> ".$_SESSION['standard']['username']." ".date("Y-m-d H:i:s")."\n
-					<i>".$penjelasan."</i>\n\n
-					Demikian disampaikan, terima kasih.\n
-					Salam,
-					\n\n\n
-					<i>Pesan ini dikirim otomatis, untuk membalas silahkan buka https://owl.ksp-agro.com kemudian menu : My Account - Ticket Report atau masuk ke menu : ".getNamaMenu2($info_menu)." kemudian click <b>Help</b> kemudian click <b>Report/Add Ticket</b></i>";
-				
-				kirimtelegram($telegram,$textx);
-			}
-		}
-		
-		
 		lastUpdateHelpPopup($idhelp);
+		kabariTicket($idhelp,'balasan',$penjelasan,$tindaklanjut);
 		
 		//exit("error".$idhelp);
 	break;
@@ -2044,46 +2012,6 @@ function lastUpdateHelpPopup($idhelp){
 	$where = "id='".$idhelp."'";
 	$str = updateQuery($dbname,'owlhelp_ticket',$data,$where);
 	try{$owlPDO->exec($str);}catch (PDOException $e) {print " Gagal	 !: " . $e->getMessage() . "\n";die();}
-}
-
-function getOtorisasiHelpPopup($param){
-	global $param;
-	include('lib/zLib.php');
-	global $dbname;
-	global $owlPDO;
-	
-	$admin=false;
-	$listticket=false;
-	$query = "select * from ".$dbname.".admin_list where username='".$_SESSION['standard']['username']."'";
-	$res = fetchdata($query);
-	if(!empty($res)){			
-		$admin=true;
-		$listticket=true;
-	}
-	
-	$str = "select * from ".$dbname.".owlhelp_ticket where id='".$param['idhelp']."'";
-	$res = fetchdata($str);
-	foreach($res as $bar){
-		if($bar['username']==$_SESSION['standard']['username']){
-			$listticket=true;
-		}
-	}
-	$str = "select * from ".$dbname.".owlhelp_ticket_dt where idht='".$param['idhelp']."' order by iddt asc";
-	$res = fetchdata($str);
-	foreach($res as $bar){
-		if($bar['pictindaklajut']==$_SESSION['standard']['userid']){
-			$listticket=true;
-		}
-		if($bar['username']==$_SESSION['standard']['username']){
-			$listticket=true;
-		}
-	}	
-	
-	if($listticket==true){			
-		return true;
-	}else{
-		return exit("Warning: Anda tidak memiliki otorisasi.");
-	}
 }
 
 function tambahmenitshift($tgl,$jlhmenit){
