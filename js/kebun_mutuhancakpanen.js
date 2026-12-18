@@ -480,6 +480,92 @@ function simpanKoreksiBlok() {
 	}
 }
 
+var editJjgMode = '';
+function formEditJjg(row, mode) {
+	editJjgMode = mode;
+	var kodeorgK = document.getElementById('kodeorgd' + row).innerHTML;
+	var tglK = document.getElementById('tgld' + row).innerHTML;
+	var nikK = document.getElementById('nikd' + row).innerHTML;
+	var mandorK = document.getElementById('mandord' + row).innerHTML;
+	if (kodeorgK == '' || tglK == '' || nikK == '' || mandorK == '') {
+		alertify.alert('Data edit tidak lengkap, silakan muat ulang');
+		return;
+	}
+	param = 'method=formjjg&kodeorg=' + encodeURIComponent(kodeorgK) + '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK;
+	tujuan = 'kebun_slave_mutuhancakpanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup("Edit Jjg", con.responseText).set({'resizable':true}).resizeTo('560px','430px');
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+function hitungEditJjg() {
+	var besar = parseFloat(document.getElementById('ejBesar').value);
+	var kecil = parseFloat(document.getElementById('ejKecil').value);
+	document.getElementById('ejTotal').innerHTML = (isNaN(besar) ? 0 : besar) + (isNaN(kecil) ? 0 : kecil);
+}
+
+function simpanEditJjg() {
+	var besar = document.getElementById('ejBesar').value.trim();
+	var kecil = document.getElementById('ejKecil').value.trim();
+	var alasan = document.getElementById('ejAlasan').value.trim();
+	var blokK = document.getElementById('ejBlok').value;
+	var tglK = document.getElementById('ejTgl').value;
+	var nikK = document.getElementById('ejNik').value;
+	var mandorK = document.getElementById('ejMandor').value;
+	if (besar == '' || kecil == '' || isNaN(besar) || isNaN(kecil) || parseFloat(besar) < 0 || parseFloat(kecil) < 0) {
+		alertify.alert('Jjg besar dan kecil wajib angka 0 atau lebih');
+		return;
+	}
+	if (alasan == '') {
+		alertify.alert('Alasan edit wajib diisi');
+		return;
+	}
+	if (alasan.length > 255) {
+		alertify.alert('Alasan maksimal 255 karakter');
+		return;
+	}
+	if (!confirm('Simpan jjg blok ' + blokK + ': besar ' + besar + ', kecil ' + kecil + ', total ' + (parseFloat(besar) + parseFloat(kecil)) + ' ?')) {
+		return;
+	}
+	param = 'method=simpanjjg&kodeorg=' + encodeURIComponent(blokK) + '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK;
+	param += '&jjgbesar=' + besar + '&jjgkecil=' + kecil + '&alasan=' + encodeURIComponent(alasan);
+	tujuan = 'kebun_slave_mutuhancakpanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup().destroy();
+					if (editJjgMode == 'edit') {
+						detail(tglK, mandorK, 'edit');
+					} else {
+						detail();
+					}
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
 function exportParam(method) {
 	param = 'method=' + method;
 	karyawansch = document.getElementById('karyawansch').value;

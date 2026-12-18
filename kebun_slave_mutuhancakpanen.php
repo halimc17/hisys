@@ -579,13 +579,15 @@ switch ($method) {
             }
             // Koreksi blok hanya untuk data yang belum diposting
             $btnKoreksi = ($bar['posting'] != '1') ? "<img title='Koreksi Blok (sesuai Kegiatan Panen)' class=zImgBtn onclick=\"formKoreksiBlok('" . $no . "','" . $mode . "')\" src='images/application/application_edit.png'/>" : "";
+            // Edit janjang hanya untuk data yang belum diposting
+            $btnKoreksi .= ($bar['posting'] != '1') ? " <img title='Edit Jjg' class=zImgBtn onclick=\"formEditJjg('" . $no . "','" . $mode . "')\" src='images/application/application_form.png'/>" : "";
             if ($mode != "") {
-                $tab .= "<td align=center width=50px nowrap>
+                $tab .= "<td align=center width=70px nowrap>
                             <img title='" . $_SESSION['lang']['delete'] . "' class=zImgBtn onclick=\"deletedetail('" . $no . "','edit')\" src='images/application/application_delete.png'/>
                             " . $btnKoreksi . "
                         </td>";
             } else {
-                $tab .= "<td align=center width=50px nowrap>
+                $tab .= "<td align=center width=70px nowrap>
                             <img title='" . $_SESSION['lang']['delete'] . "' class=zImgBtn onclick=\"deletedetail('" . $no . "')\" src='images/application/application_delete.png'/>
                             " . $btnKoreksi . "
                         </td>";
@@ -819,6 +821,80 @@ switch ($method) {
                 <button class=mybutton onclick=simpanKoreksiBlok()>" . $_SESSION['lang']['save'] . "</button>
             </td></tr>
         </table>";
+        break;
+
+    case 'formjjg':
+        // Form edit janjang: nilai awal diambil dari Kegiatan Panen (BKM), boleh diubah
+        if ($kodeorg == '' || $tgl2 == '' || $nikpemanen == '' || $nik == '') {
+            exit("Warning : Data edit tidak lengkap.");
+        }
+        if (mutuPostedCount($tgl2, $nik) > 0) {
+            exit("Warning : Data sudah diposting, tidak dapat diubah. Lakukan unposting terlebih dahulu.");
+        }
+        $barLama = mutuBarisRekap($kodeorg, $tgl2, $nikpemanen, $nik);
+        if ($barLama == null) {
+            exit("Warning : Data mutu hancak tidak ditemukan, silakan muat ulang.");
+        }
+        $st = $owlPDO->prepare("select count(*) as c, sum(hasilkerja) as totaljjg, sum(jjgbuahbesar) as jjgbuahbesar, sum(jjgbuahkecil) as jjgbuahkecil
+            from " . $dbname . ".kebun_prestasi_new_vw where tanggal=? and nikmandor=? and kodeorg=? and karyawanid=?");
+        $st->execute(array($tgl2, $nik, $kodeorg, $nikpemanen));
+        $rBkm = $st->fetch(PDO::FETCH_ASSOC);
+        $adaBkm = ((int)$rBkm['c'] > 0);
+        $awalBesar = $adaBkm ? (float)$rBkm['jjgbuahbesar'] : (float)$barLama['jjgbuahbesar'];
+        $awalKecil = $adaBkm ? (float)$rBkm['jjgbuahkecil'] : (float)$barLama['jjgbuahkecil'];
+        $infoBkm = $adaBkm
+            ? "Besar " . ($rBkm['jjgbuahbesar'] + 0) . ", Kecil " . ($rBkm['jjgbuahkecil'] + 0) . ", Total " . ($rBkm['totaljjg'] + 0)
+            : "<span style='color:#d00000'>Tidak ada di Kegiatan Panen untuk blok ini</span>";
+        echo "<table cellpadding=4 cellspacing=1 border=0>
+            <tr><td>" . $_SESSION['lang']['pemanen'] . "</td><td>:</td><td>" . getNamaKaryawan($nikpemanen) . "</td></tr>
+            <tr><td>" . $_SESSION['lang']['tanggal'] . " / Blok</td><td>:</td><td>" . tanggalnormal($tgl2) . " / <b>" . $kodeorg . "</b></td></tr>
+            <tr><td>Jjg Sekarang</td><td>:</td><td>Besar " . ($barLama['jjgbuahbesar'] + 0) . ", Kecil " . ($barLama['jjgbuahkecil'] + 0) . ", Total " . ($barLama['totaljjg'] + 0) . "</td></tr>
+            <tr><td>Jjg Kegiatan Panen</td><td>:</td><td>" . $infoBkm . "</td></tr>
+            <tr><td>Basis Besar</td><td>:</td><td><input id=ejBesar class=myinputtextnumber style='width:100px' value='" . ($awalBesar + 0) . "' onkeypress=\"return angka_doang(event);\" onkeyup=hitungEditJjg()></td></tr>
+            <tr><td>Basis Kecil</td><td>:</td><td><input id=ejKecil class=myinputtextnumber style='width:100px' value='" . ($awalKecil + 0) . "' onkeypress=\"return angka_doang(event);\" onkeyup=hitungEditJjg()></td></tr>
+            <tr><td>Total Jjg</td><td>:</td><td><b id=ejTotal>" . ($awalBesar + $awalKecil) . "</b></td></tr>
+            <tr><td valign=top>Alasan</td><td valign=top>:</td><td><textarea id=ejAlasan maxlength=255 style='width:300px;height:60px'></textarea></td></tr>
+            <tr><td colspan=2></td><td>
+                <input type=hidden id=ejBlok value='" . $kodeorg . "'>
+                <input type=hidden id=ejTgl value='" . $tgl2 . "'>
+                <input type=hidden id=ejNik value='" . $nikpemanen . "'>
+                <input type=hidden id=ejMandor value='" . $nik . "'>
+                <button class=mybutton onclick=simpanEditJjg()>" . $_SESSION['lang']['save'] . "</button>
+            </td></tr>
+        </table>";
+        break;
+
+    case 'simpanjjg':
+        // Simpan janjang hasil edit; total = basis besar + basis kecil. Jejak (siapa, kapan, nilai, alasan) tercatat otomatis di activity log
+        $jjgBesar = checkPostGet('jjgbesar', '');
+        $jjgKecil = checkPostGet('jjgkecil', '');
+        $alasan = trim(checkPostGet('alasan', ''));
+        if ($kodeorg == '' || $tgl2 == '' || $nikpemanen == '' || $nik == '') {
+            exit("Warning : Data edit tidak lengkap.");
+        }
+        if (!is_numeric($jjgBesar) || !is_numeric($jjgKecil) || (float)$jjgBesar < 0 || (float)$jjgKecil < 0) {
+            exit("Warning : Jjg besar dan kecil wajib angka 0 atau lebih.");
+        }
+        if ($alasan == '') {
+            exit("Warning : Alasan edit wajib diisi.");
+        }
+        if (strlen($alasan) > 255) {
+            exit("Warning : Alasan maksimal 255 karakter.");
+        }
+        if (mutuPostedCount($tgl2, $nik) > 0) {
+            exit("Warning : Data sudah diposting, tidak dapat diubah. Lakukan unposting terlebih dahulu.");
+        }
+        if (mutuBarisRekap($kodeorg, $tgl2, $nikpemanen, $nik) == null) {
+            exit("Warning : Data mutu hancak tidak ditemukan, silakan muat ulang.");
+        }
+        try {
+            $st = $owlPDO->prepare("update " . $dbname . ".kebun_rekapmutuhancakpanen set jjgbuahbesar=?, jjgbuahkecil=?, totaljjg=?
+                where kodeorg=? and tanggal=? and nik=? and nikmandor=? and posting<>'1'");
+            $st->execute(array((float)$jjgBesar, (float)$jjgKecil, (float)$jjgBesar + (float)$jjgKecil, $kodeorg, $tgl2, $nikpemanen, $nik));
+        } catch (PDOException $e) {
+            print " Gagal  !: " . $e->getMessage() . "\n";
+            die();
+        }
         break;
 
     case 'koreksiblok':
