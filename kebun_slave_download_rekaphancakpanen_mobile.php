@@ -156,6 +156,21 @@ switch ($method) {
                         $nikErp[$kg][(int)$rc['nik']] = 1;
                     }
                 }
+                // Blok mobile yang tidak ada di Kegiatan Panen mandor itu (blok HP salah, sudah dikoreksi) tidak ditampilkan
+                $bkm = blokBkmMobile($tglMin, $tglMax);
+                $bkmMandor = array();
+                foreach ($bkm as $kb => $blokSet) {
+                    $p = explode('|', $kb);
+                    foreach ($blokSet as $blk => $v) {
+                        $bkmMandor[$p[0] . '|' . $p[1]][$blk] = 1;
+                    }
+                }
+                foreach ($kandidat as $val) {
+                    $km = $val['tanggal'] . '|' . (int)$val['nikmandor'];
+                    if (isset($bkmMandor[$km]) && !isset($bkmMandor[$km][strtoupper($val['kodeorg'])])) {
+                        $sudahAda[strtoupper($val['kodeorg']) . '|' . $val['tanggal'] . '|' . (int)$val['nikmandor']] = 1;
+                    }
+                }
 
                 // Bandingkan pemanen di mobile dengan yang sudah ada di ERP, per tanggal (API detail dipanggil per tanggal)
                 $pemanenKurang = array();
@@ -177,6 +192,9 @@ switch ($method) {
                         if (is_array($rowsDetail)) {
                             foreach ($rowsDetail as $dt) {
                                 if (pemanenMutuKosong($dt)) {
+                                    continue;
+                                }
+                                if (blokDiluarBkm($bkm, $dt['tanggal'], $dt['nikmandor'], $dt['nik'], $dt['kodeorg'])) {
                                     continue;
                                 }
                                 $kg = strtoupper($dt['kodeorg']) . '|' . $dt['tanggal'] . '|' . (int)$dt['nikmandor'];

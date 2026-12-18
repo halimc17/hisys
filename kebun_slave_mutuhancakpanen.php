@@ -108,6 +108,30 @@ function mutuPeriodeTertutup($tanggal, $nikmandor)
     return count($alasan) ? implode(' & ', $alasan) . ' sudah ditutup' : '';
 }
 
+# Blok Kegiatan Panen (prestasi BKM) per pemanen pada tanggal + mandor: array(idpemanen => array(blok => jjg))
+function mutuBlokBkm($tanggal, $nikmandor)
+{
+    global $dbname, $owlPDO;
+    $st = $owlPDO->prepare("select kodeorg, karyawanid, sum(hasilkerja) as jjg from " . $dbname . ".kebun_prestasi_new_vw
+        where tanggal=? and nikmandor=? group by kodeorg, karyawanid order by kodeorg");
+    $st->execute(array($tanggal, $nikmandor));
+    $hasil = array();
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $hasil[$r['karyawanid']][$r['kodeorg']] = $r['jjg'];
+    }
+    return $hasil;
+}
+
+# Baris rekap mutu satu pemanen di satu blok
+function mutuBarisRekap($kodeorg, $tanggal, $nikpemanen, $nikmandor)
+{
+    global $dbname, $owlPDO;
+    $st = $owlPDO->prepare("select * from " . $dbname . ".kebun_rekapmutuhancakpanen where kodeorg=? and tanggal=? and nik=? and nikmandor=?");
+    $st->execute(array($kodeorg, $tanggal, $nikpemanen, $nikmandor));
+    $r = $st->fetchAll(PDO::FETCH_ASSOC);
+    return count($r) ? $r[0] : null;
+}
+
 function mutuExportRows($where)
 {
     global $dbname;
@@ -192,10 +216,13 @@ switch ($method) {
                 $tab .= "<td align=center>" . tanggalnormal($bar['tanggal']) . "</td>";
                 $tab .= "<td align=left>" . ($divmandor != '' ? $divmandor . " - " . getNamaOrg($divmandor) : "-") . "</td>";
                 $tab .= "<td>" . $bar['namamandor'] . "</td>";
-                $tab .= "<td>" . $nmkar[$bar['postingby']] . "</td>";
+                // postingby bisa tersimpan sebagai angka (751), sedangkan kunci karyawanid 10 digit (0000000751)
+                $pbKey = str_pad(trim((string)$bar['postingby']), 10, '0', STR_PAD_LEFT);
+                $nmPosting = isset($nmkar[$bar['postingby']]) ? $nmkar[$bar['postingby']] : (isset($nmkar[$pbKey]) ? $nmkar[$pbKey] : '');
+                $tab .= "<td>" . $nmPosting . "</td>";
                 if ($bar['posting'] == 0) {
                     $isi .= "<td align=center><img src=images/application/application_edit.png class=zImgBtn  title='Edit'
-                        onclick=\"edit('" . $bar['tanggal'] . "', '" . $bar['nikmandor'] . "', 'edit');\" ></td>";
+                        onclick=\"edit('" . $bar['tanggal'] . "', '" . $bar['nikmandor'] . "', 'edit', '" . htmlspecialchars(addslashes(getKary($bar['nikmandor'], 'nik') . " - " . getNamaKaryawan($bar['nikmandor'])), ENT_QUOTES) . "');\" ></td>";
                     $isi .= "<td align=center><img src=images/application/application_delete.png class=zImgBtn  title='Delete'
                         onclick=\"deleteData('" . $bar['tanggal'] . "', '" . $bar['nikmandor'] . "','" . $page . "');\" ></td>";
                     $isi .= "<td align=center><img src=images/icons/04/16/01.png class=zImgBtn class=zImgBtn height='30'  title='Posting'
@@ -428,6 +455,7 @@ switch ($method) {
 
         $tab .= "<br><br>";
 
+
         $sCek = "SELECT * FROM $dbname.kebun_rekaphancakpanen_photo WHERE tanggal='" . $tgl2 . "' AND nikamandor='" . $nik . "'";
         $rCek = fetchData($sCek);
         $countCek = count($rCek);
@@ -529,15 +557,19 @@ switch ($method) {
         } else {
             $str = "select * from " . $dbname . ".kebun_rekapmutuhancakpanen_vw where tanggal='" . $tgl . "' and nikmandor='" . $nik . "'";
         }
+        // Blok di Kegiatan Panen per pemanen, untuk menandai blok mutu yang tidak ada di BKM
+        $blokBkm = mutuBlokBkm(($mode == "edit") ? $tgl2 : $tgl, $nik);
         $res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
         $res->setFetchMode(PDO::FETCH_ASSOC);
         while ($bar = $res->fetch()) {
             $no += 1;
+            $diBkm = isset($blokBkm[$bar['nik']][$bar['kodeorg']]);
             $tab .= "<tr class=rowcontent>
-                    <td id=kodeorgd" . $no . ">" . $bar['kodeorg'] . "</td>
+                    <td id=kodeorgd" . $no . ($diBkm ? "" : " style='color:#d00000;font-weight:bold' title='Blok ini tidak ada di Kegiatan Panen pemanen ini'") . ">" . $bar['kodeorg'] . "</td>
                     <td id=tgld" . $no . ">" . $bar['tanggal'] . "</td>
                     <td>" . getNamaKaryawan($bar['nik']) . " - " . getKary($bar['nik'], 'nik') . "</td>
                     <td hidden id=nikd" . $no . ">" . $bar['nik'] . "</td>
+                    <td hidden id=mandord" . $no . ">" . $bar['nikmandor'] . "</td>
                     <td align=right>" . $bar['jjgbuahbesar'] . "</td>
                     <td align=right>" . $bar['jjgbuahkecil'] . "</td>
                     <td align=right>" . $bar['totaljjg'] . "</td>";
@@ -545,13 +577,17 @@ switch ($method) {
                 $tab .= "<td align=right>" . @number_format($bar['penalti' . $dnd['id']]) . "</td>";
                 @$totalpenalti[$dnd['id']] += $bar['penalti' . $dnd['id']];
             }
+            // Koreksi blok hanya untuk data yang belum diposting
+            $btnKoreksi = ($bar['posting'] != '1') ? "<img title='Koreksi Blok (sesuai Kegiatan Panen)' class=zImgBtn onclick=\"formKoreksiBlok('" . $no . "','" . $mode . "')\" src='images/application/application_edit.png'/>" : "";
             if ($mode != "") {
-                $tab .= "<td align=center width=25px>
+                $tab .= "<td align=center width=50px nowrap>
                             <img title='" . $_SESSION['lang']['delete'] . "' class=zImgBtn onclick=\"deletedetail('" . $no . "','edit')\" src='images/application/application_delete.png'/>
+                            " . $btnKoreksi . "
                         </td>";
             } else {
-                $tab .= "<td align=center width=25px>
+                $tab .= "<td align=center width=50px nowrap>
                             <img title='" . $_SESSION['lang']['delete'] . "' class=zImgBtn onclick=\"deletedetail('" . $no . "')\" src='images/application/application_delete.png'/>
+                            " . $btnKoreksi . "
                         </td>";
             }
 
@@ -741,6 +777,107 @@ switch ($method) {
         try {
             $owlPDO->exec($str);
         } catch (PDOException $e) {
+            print " Gagal  !: " . $e->getMessage() . "\n";
+            die();
+        }
+        break;
+
+    case 'formkoreksi':
+        // Form koreksi blok: pilihan blok baru diambil dari Kegiatan Panen (BKM) pemanen pada tanggal + mandor yang sama
+        if ($kodeorg == '' || $tgl2 == '' || $nikpemanen == '' || $nik == '') {
+            exit("Warning : Data koreksi tidak lengkap.");
+        }
+        if (mutuPostedCount($tgl2, $nik) > 0) {
+            exit("Warning : Data sudah diposting, tidak dapat dikoreksi. Lakukan unposting terlebih dahulu.");
+        }
+        $barLama = mutuBarisRekap($kodeorg, $tgl2, $nikpemanen, $nik);
+        if ($barLama == null) {
+            exit("Warning : Data mutu hancak tidak ditemukan, silakan muat ulang.");
+        }
+        $blokBkm = mutuBlokBkm($tgl2, $nik);
+        $pilihan = isset($blokBkm[$nikpemanen]) ? $blokBkm[$nikpemanen] : array();
+        unset($pilihan[$kodeorg]);
+        if (count($pilihan) == 0) {
+            exit("Warning : Tidak ada blok lain di Kegiatan Panen untuk pemanen " . getNamaKaryawan($nikpemanen) . " pada tanggal " . tanggalnormal($tgl2) . " dengan mandor ini.");
+        }
+        $optBlok = "<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>";
+        foreach ($pilihan as $blk => $jjgBkm) {
+            $optBlok .= "<option value='" . $blk . "'>" . $blk . " (BKM " . number_format($jjgBkm) . " jjg)</option>";
+        }
+        echo "<table cellpadding=4 cellspacing=1 border=0>
+            <tr><td>" . $_SESSION['lang']['pemanen'] . "</td><td>:</td><td>" . getNamaKaryawan($nikpemanen) . "</td></tr>
+            <tr><td>" . $_SESSION['lang']['tanggal'] . "</td><td>:</td><td>" . tanggalnormal($tgl2) . "</td></tr>
+            <tr><td>Blok Lama</td><td>:</td><td><b>" . $kodeorg . "</b> (" . number_format($barLama['totaljjg']) . " jjg)</td></tr>
+            <tr><td>Blok Baru</td><td>:</td><td><select id=kbBlokBaru style='width:220px'>" . $optBlok . "</select></td></tr>
+            <tr><td valign=top>Alasan</td><td valign=top>:</td><td><textarea id=kbAlasan maxlength=255 style='width:300px;height:60px'></textarea></td></tr>
+            <tr><td colspan=3>Bila pemanen sudah punya data di blok baru, janjang dan denda blok lama dijumlahkan ke blok baru.</td></tr>
+            <tr><td colspan=2></td><td>
+                <input type=hidden id=kbBlokLama value='" . $kodeorg . "'>
+                <input type=hidden id=kbTgl value='" . $tgl2 . "'>
+                <input type=hidden id=kbNik value='" . $nikpemanen . "'>
+                <input type=hidden id=kbMandor value='" . $nik . "'>
+                <button class=mybutton onclick=simpanKoreksiBlok()>" . $_SESSION['lang']['save'] . "</button>
+            </td></tr>
+        </table>";
+        break;
+
+    case 'koreksiblok':
+        $blokbaru = checkPostGet('blokbaru', '');
+        $alasan = trim(checkPostGet('alasan', ''));
+        if ($kodeorg == '' || $tgl2 == '' || $nikpemanen == '' || $nik == '' || $blokbaru == '') {
+            exit("Warning : Data koreksi tidak lengkap.");
+        }
+        if ($alasan == '') {
+            exit("Warning : Alasan koreksi wajib diisi.");
+        }
+        if (strlen($alasan) > 255) {
+            exit("Warning : Alasan maksimal 255 karakter.");
+        }
+        if ($blokbaru == $kodeorg) {
+            exit("Warning : Blok baru sama dengan blok lama.");
+        }
+        if (mutuPostedCount($tgl2, $nik) > 0) {
+            exit("Warning : Data sudah diposting, tidak dapat dikoreksi. Lakukan unposting terlebih dahulu.");
+        }
+        $blokBkm = mutuBlokBkm($tgl2, $nik);
+        if (!isset($blokBkm[$nikpemanen][$blokbaru])) {
+            exit("Warning : Blok " . $blokbaru . " tidak ada di Kegiatan Panen pemanen ini pada tanggal dan mandor yang sama.");
+        }
+        $barLama = mutuBarisRekap($kodeorg, $tgl2, $nikpemanen, $nik);
+        if ($barLama == null) {
+            exit("Warning : Data mutu hancak tidak ditemukan, silakan muat ulang.");
+        }
+        $barBaru = mutuBarisRekap($blokbaru, $tgl2, $nikpemanen, $nik);
+        $rDenda = mutuDendaList();
+
+        try {
+            $owlPDO->beginTransaction();
+            if ($barBaru != null) {
+                // Pemanen sudah punya data di blok baru: jumlahkan janjang dan denda, hapus baris blok lama
+                $set = "totaljjg=ifnull(totaljjg,0)+?, jjgbuahbesar=ifnull(jjgbuahbesar,0)+?, jjgbuahkecil=ifnull(jjgbuahkecil,0)+?";
+                $nilaiSet = array((float)$barLama['totaljjg'], (float)$barLama['jjgbuahbesar'], (float)$barLama['jjgbuahkecil']);
+                foreach ($rDenda as $dnd) {
+                    $kol = 'penalti' . $dnd['id'];
+                    $set .= ", " . $kol . "=ifnull(" . $kol . ",0)+?";
+                    $nilaiSet[] = (float)$barLama[$kol];
+                }
+                $st = $owlPDO->prepare("update " . $dbname . ".kebun_rekapmutuhancakpanen set " . $set . " where kodeorg=? and tanggal=? and nik=? and nikmandor=?");
+                $st->execute(array_merge($nilaiSet, array($blokbaru, $tgl2, $nikpemanen, $nik)));
+                $st = $owlPDO->prepare("delete from " . $dbname . ".kebun_rekapmutuhancakpanen where kodeorg=? and tanggal=? and nik=? and nikmandor=?");
+                $st->execute(array($kodeorg, $tgl2, $nikpemanen, $nik));
+            } else {
+                $st = $owlPDO->prepare("update " . $dbname . ".kebun_rekapmutuhancakpanen set kodeorg=? where kodeorg=? and tanggal=? and nik=? and nikmandor=?");
+                $st->execute(array($blokbaru, $kodeorg, $tgl2, $nikpemanen, $nik));
+            }
+            // Foto denda ikut pindah blok
+            $st = $owlPDO->prepare("update " . $dbname . ".kebun_rekaphancakpanen_photo set kodeorg=? where kodeorg=? and tanggal=? and nik=? and nikamandor=?");
+            $st->execute(array($blokbaru, $kodeorg, $tgl2, $nikpemanen, $nik));
+            // Jejak koreksi (siapa, kapan, blok lama/baru, alasan) tercatat otomatis di activity log (user_activity)
+            $owlPDO->commit();
+        } catch (PDOException $e) {
+            if ($owlPDO->inTransaction()) {
+                $owlPDO->rollBack();
+            }
             print " Gagal  !: " . $e->getMessage() . "\n";
             die();
         }

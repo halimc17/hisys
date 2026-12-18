@@ -1,3 +1,6 @@
+var haEditTgl = '';
+var haEditMandor = '';
+
 function displayList() {
 	document.getElementById('karyawansch').value = '';
 	document.getElementById('tglsch').value = '';
@@ -76,6 +79,8 @@ function cancel() {
 	document.getElementById('tgl').value = '';
 	
 	setValue2('namamandor',null);
+	haEditTgl = '';
+	haEditMandor = '';
 }
 
 function html(nik, tgl) {
@@ -123,9 +128,19 @@ function getLuas() {
 	}
 }
 
-function edit(tgl, namamandor, mode) {
+function edit(tgl, namamandor, mode, labelmandor) {
+	haEditTgl = tgl;
+	haEditMandor = namamandor;
+	// mandor yang tidak ada di dropdown (lokasi/keluar) ditambahkan sementara agar header tidak kosong
+	var selMandor = document.getElementById('namamandor');
+	if (namamandor != '' && !selMandor.querySelector("option[value='" + namamandor + "']")) {
+		var opt = document.createElement('option');
+		opt.value = namamandor;
+		opt.text = (labelmandor != undefined && labelmandor != '') ? labelmandor : namamandor;
+		selMandor.appendChild(opt);
+	}
 	document.getElementById('tgl').value = tgl;
-	document.getElementById('namamandor').value = namamandor;
+	selMandor.value = namamandor;
 	document.getElementById('listData').style.display = 'none';
 	document.getElementById('header').style.display = 'block';
 	if (mode == 'edit') {
@@ -321,6 +336,14 @@ function savedetail(mode) {
 	tglx = document.getElementById('tgl').value;
 	nikx = document.getElementById('nikx').value;
 	nikmandorx = document.getElementById('namamandor').value;
+	if (mode == 'edit' && haEditMandor != '') {
+		tglx = haEditTgl;
+		nikmandorx = haEditMandor;
+	}
+	if (tglx == '' || nikmandorx == '') {
+		alertify.alert('Tanggal dan Mandor wajib diisi !');
+		return;
+	}
 	luaspnnx = document.getElementById('luaspnnx').value;
 	method = document.getElementById('method').value;
 
@@ -386,7 +409,90 @@ function deletedetail(row,mode) {
 					if (mode != 'edit') {
 						detail();
 					} else {
-						detail('','','edit');
+						detail(haEditTgl, haEditMandor, 'edit');
+					}
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+var haKoreksiMode = '';
+function formKoreksiBlok(row, mode) {
+	haKoreksiMode = mode;
+	var kodeorgK = document.getElementById('kodeorgd' + row).innerHTML;
+	var tglK = document.getElementById('tgld' + row).innerHTML;
+	var nikK = document.getElementById('nikd' + row).innerHTML;
+	var mandorK = document.getElementById('nikmandord' + row).innerHTML;
+	if (kodeorgK == '' || tglK == '' || nikK == '' || mandorK == '') {
+		alertify.alert('Data koreksi tidak lengkap, silakan muat ulang');
+		return;
+	}
+	param = 'method=formkoreksi&kodeorg=' + encodeURIComponent(kodeorgK) + '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK;
+	tujuan = 'kebun_slave_hapanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup("Koreksi Blok", con.responseText).set({'resizable':true}).resizeTo('560px','380px');
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+function simpanKoreksiBlok() {
+	var blokLama = document.getElementById('kbBlokLama').value;
+	var blokBaru = document.getElementById('kbBlokBaru').value;
+	var alasan = document.getElementById('kbAlasan').value.trim();
+	var tglK = document.getElementById('kbTgl').value;
+	var nikK = document.getElementById('kbNik').value;
+	var mandorK = document.getElementById('kbMandor').value;
+	if (blokBaru == '') {
+		alertify.alert('Pilih Blok Baru');
+		return;
+	}
+	if (blokBaru == blokLama) {
+		alertify.alert('Blok baru sama dengan blok lama');
+		return;
+	}
+	if (alasan == '') {
+		alertify.alert('Alasan koreksi wajib diisi');
+		return;
+	}
+	if (alasan.length > 255) {
+		alertify.alert('Alasan maksimal 255 karakter');
+		return;
+	}
+	if (!confirm('Pindahkan data HA panen dari blok ' + blokLama + ' ke blok ' + blokBaru + ' ?')) {
+		return;
+	}
+	param = 'method=koreksiblok&kodeorg=' + encodeURIComponent(blokLama) + '&blokbaru=' + encodeURIComponent(blokBaru);
+	param += '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK + '&alasan=' + encodeURIComponent(alasan);
+	tujuan = 'kebun_slave_hapanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup().destroy();
+					if (haKoreksiMode == 'edit') {
+						detail(tglK, mandorK, 'edit');
+					} else {
+						detail();
 					}
 				}
 			} else {

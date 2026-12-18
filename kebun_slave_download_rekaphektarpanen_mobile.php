@@ -4,6 +4,7 @@ require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
 include("lib/mharvest/getContentAPI.php");
+include_once('lib/mharvest/cekpemanenmobile.php');
 
 // ini_set('display_errors', 1);
 // ini_set('display_startup_errors', 1);
@@ -155,6 +156,21 @@ switch ($method) {
 						$nikErp[$kg][(int)$rc['nik']] = 1;
 					}
 				}
+				// Blok mobile yang tidak ada di Kegiatan Panen mandor itu (blok HP salah, sudah dikoreksi) tidak ditampilkan
+				$bkm = blokBkmMobile($tglMin, $tglMax);
+				$bkmMandor = array();
+				foreach ($bkm as $kb => $blokSet) {
+					$p = explode('|', $kb);
+					foreach ($blokSet as $blk => $v) {
+						$bkmMandor[$p[0] . '|' . $p[1]][$blk] = 1;
+					}
+				}
+				foreach ($kandidat as $val) {
+					$km = $val['tanggal'] . '|' . (int)$val['mandor'];
+					if (isset($bkmMandor[$km]) && !isset($bkmMandor[$km][strtoupper($val['blok'])])) {
+						$sudahAda[strtoupper($val['blok']) . '|' . $val['tanggal'] . '|' . (int)$val['mandor']] = 1;
+					}
+				}
 
 				// Bandingkan pemanen di mobile dengan yang sudah ada di ERP (API detail cukup satu kali panggil)
 				$pemanenKurang = array();
@@ -164,6 +180,9 @@ switch ($method) {
 					$rowsDetail = $resDetail->response['result']['data'];
 					if (is_array($rowsDetail)) {
 						foreach ($rowsDetail as $dt) {
+							if (blokDiluarBkm($bkm, $dt['tanggal'], $dt['mandor'], $dt['pemanen'], $dt['blok'])) {
+								continue;
+							}
 							$kg = strtoupper($dt['blok']) . '|' . $dt['tanggal'] . '|' . (int)$dt['mandor'];
 							if (isset($sudahAda[$kg]) && !isset($nikErp[$kg][(int)$dt['pemanen']])) {
 								$pemanenKurang[$kg][(int)$dt['pemanen']] = 1;

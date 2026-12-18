@@ -105,7 +105,7 @@ function html(nik, tgl) {
 	}
 }
 
-function edit(tgl, namamandor, mode) {
+function edit(tgl, namamandor, mode, labelmandor) {
 	mutuEditTgl = tgl;
 	mutuEditMandor = namamandor;
 	// mandor yang tidak ada di dropdown (jabatan/lokasi/keluar) ditambahkan sementara agar header tidak kosong
@@ -113,7 +113,7 @@ function edit(tgl, namamandor, mode) {
 	if (namamandor != '' && !selMandor.querySelector("option[value='" + namamandor + "']")) {
 		var opt = document.createElement('option');
 		opt.value = namamandor;
-		opt.text = namamandor + ' (di luar daftar mandor)';
+		opt.text = (labelmandor != undefined && labelmandor != '') ? labelmandor : namamandor;
 		selMandor.appendChild(opt);
 	}
 	document.getElementById('tgl').value = tgl;
@@ -386,6 +386,90 @@ function deletedetail(row,mode) {
 						detail();
 					} else {
 						detail(mutuEditTgl, mutuEditMandor, 'edit');
+					}
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+// Koreksi blok rincian mutu hancak ke blok Kegiatan Panen (tercatat di log koreksi)
+var koreksiMode = '';
+function formKoreksiBlok(row, mode) {
+	koreksiMode = mode;
+	var kodeorgK = document.getElementById('kodeorgd' + row).innerHTML;
+	var tglK = document.getElementById('tgld' + row).innerHTML;
+	var nikK = document.getElementById('nikd' + row).innerHTML;
+	var mandorK = document.getElementById('mandord' + row).innerHTML;
+	if (kodeorgK == '' || tglK == '' || nikK == '' || mandorK == '') {
+		alertify.alert('Data koreksi tidak lengkap, silakan muat ulang');
+		return;
+	}
+	param = 'method=formkoreksi&kodeorg=' + encodeURIComponent(kodeorgK) + '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK;
+	tujuan = 'kebun_slave_mutuhancakpanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup("Koreksi Blok", con.responseText).set({'resizable':true}).resizeTo('560px','380px');
+				}
+			} else {
+				busy_off();
+				error_catch(con.status);
+			}
+		}
+	}
+}
+
+function simpanKoreksiBlok() {
+	var blokLama = document.getElementById('kbBlokLama').value;
+	var blokBaru = document.getElementById('kbBlokBaru').value;
+	var alasan = document.getElementById('kbAlasan').value.trim();
+	var tglK = document.getElementById('kbTgl').value;
+	var nikK = document.getElementById('kbNik').value;
+	var mandorK = document.getElementById('kbMandor').value;
+	if (blokBaru == '') {
+		alertify.alert('Pilih Blok Baru');
+		return;
+	}
+	if (blokBaru == blokLama) {
+		alertify.alert('Blok baru sama dengan blok lama');
+		return;
+	}
+	if (alasan == '') {
+		alertify.alert('Alasan koreksi wajib diisi');
+		return;
+	}
+	if (alasan.length > 255) {
+		alertify.alert('Alasan maksimal 255 karakter');
+		return;
+	}
+	if (!confirm('Pindahkan data mutu hancak dari blok ' + blokLama + ' ke blok ' + blokBaru + ' ?')) {
+		return;
+	}
+	param = 'method=koreksiblok&kodeorg=' + encodeURIComponent(blokLama) + '&blokbaru=' + encodeURIComponent(blokBaru);
+	param += '&tgl2=' + tglK + '&nikpemanen=' + nikK + '&nik=' + mandorK + '&alasan=' + encodeURIComponent(alasan);
+	tujuan = 'kebun_slave_mutuhancakpanen.php';
+	post_response_text(tujuan, param, respog);
+	function respog() {
+		if (con.readyState == 4) {
+			if (con.status == 200) {
+				busy_off();
+				if (!isSaveResponse(con.responseText)) {
+					alertify.alert(con.responseText);
+				} else {
+					alertify.popup().destroy();
+					if (koreksiMode == 'edit') {
+						detail(tglK, mandorK, 'edit');
+					} else {
+						detail();
 					}
 				}
 			} else {

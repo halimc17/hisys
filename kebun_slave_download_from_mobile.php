@@ -6,6 +6,7 @@ include_once('lib/formTable.php');
 include_once('lib/zPdfMaster.php');
 include_once('lib/zFunction.php');
 include("lib/mharvest/getContentAPI.php");
+include_once('lib/mharvest/cekpemanenmobile.php');
 $getApi = new getContentAPI;
 
 // ini_set('display_errors', 1);
@@ -458,9 +459,15 @@ switch ($proses) {
             'kodeorg'   => getOrgDetail(28),
         );
         $getDataHancak = $getApi->post($urlHancakPanen, $paramDtHancak);
+
+        // Blok mobile yang tidak ada di Kegiatan Panen pemanen itu (blok HP salah, sudah dikoreksi di Mutu Hancak) tidak didownload
+        $bkm = blokBkmMobile($param['tgl2'], $param['tgl2']);
         
         try {
             foreach ($getDataHancak->response['result']['data'] as $key => $val) {
+                if (blokDiluarBkm($bkm, $val['tanggal'], $val['nikmandor'], $val['nik'], $val['kodeorg'])) {
+                    continue;
+                }
                 $sCek = selectQuery($dbname,"kebun_rekapmutuhancakpanen","*","kodeorg='".$val['kodeorg']."' AND nik='".$val['nik']."' AND tanggal='".$val['tanggal']."' AND nikmandor='".$val['nikmandor']."'");
                 $rCek = fetchData($sCek);
                 $countCek = count($rCek);
@@ -597,9 +604,15 @@ switch ($proses) {
             'kodeorg'   => getOrgDetail(28),
         );
         $getDataHancak = $getApi->post($urlHancakPanen, $paramDtHancak);
+
+        // Blok mobile yang tidak ada di Kegiatan Panen pemanen itu (blok HP salah, sudah dikoreksi di HA Panen) tidak didownload
+        $bkm = blokBkmMobile($param['tgl2'], $param['tgl2']);
         
         try {
             foreach ($getDataHancak->response['result']['data'] as $key => $val) {
+                if (blokDiluarBkm($bkm, $val['tanggal'], $val['mandor'], $val['pemanen'], $val['blok'])) {
+                    continue;
+                }
                 $sCek = selectQuery($dbname,"kebun_rekaphancakpanen","*","kodeorg='".$val['blok']."' AND nik='".$val['pemanen']."' AND tanggal='".$val['tanggal']."' AND nikmandor='".$val['mandor']."'");
                 $rCek = fetchData($sCek);
                 $countCek = count($rCek);

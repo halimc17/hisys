@@ -9,6 +9,34 @@ function pemanenMutuKosong($row)
     return $jjg == 0 && $denda == 0;
 }
 
+# Blok Kegiatan Panen (prestasi BKM) per tanggal + mandor + pemanen, untuk mengenali blok data mobile yang salah
+# (contoh: HP mandor salah pilih blok, admin sudah membetulkan blok di Kegiatan Panen dan koreksi blok di Mutu Hancak / HA Panen)
+# Hasil: array('Y-m-d|idmandor|idpemanen' => array(BLOK => 1)); kosong bila gagal
+function blokBkmMobile($tanggalDari, $tanggalSampai)
+{
+    global $dbname, $owlPDO;
+    $hasil = array();
+    try {
+        $st = $owlPDO->prepare("SELECT DISTINCT tanggal, nikmandor, karyawanid, kodeorg FROM " . $dbname . ".kebun_prestasi_new_vw
+            WHERE tanggal BETWEEN ? AND ?");
+        $st->execute(array($tanggalDari, $tanggalSampai));
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $hasil[$r['tanggal'] . '|' . (int)$r['nikmandor'] . '|' . (int)$r['karyawanid']][strtoupper($r['kodeorg'])] = 1;
+        }
+    } catch (PDOException $e) {
+        return array();
+    }
+    return $hasil;
+}
+
+# true bila pemanen punya Kegiatan Panen pada tanggal + mandor itu tetapi tidak di blok data mobile ini.
+# Pemanen yang belum punya Kegiatan Panen sama sekali tetap diproses seperti biasa.
+function blokDiluarBkm($bkm, $tanggal, $nikmandor, $nik, $blok)
+{
+    $k = $tanggal . '|' . (int)$nikmandor . '|' . (int)$nik;
+    return isset($bkm[$k]) && !isset($bkm[$k][strtoupper($blok)]);
+}
+
 # Cek kelengkapan pemanen sebelum posting: bandingkan pemanen di mobile dengan yang sudah ada di ERP
 # $tipe: 'mutu' (Mutu Hancak Panen) atau 'ha' (HA Panen), $tanggal: Y-m-d, $nikmandor: karyawanid mandor
 # Hasil: array('gagal' => bool, 'kurang' => array(array('kodeorg' =>, 'nik' =>)))
@@ -84,6 +112,8 @@ function cekPemanenMobile($tipe, $tanggal, $nikmandor)
     foreach ($owlPDO->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $sudahAda[strtoupper($r['kodeorg']) . '|' . (int)$r['nik']] = 1;
     }
+    // Blok mobile yang tidak ada di Kegiatan Panen pemanen itu (blok HP salah) tidak dihitung kurang
+    $bkm = blokBkmMobile($tanggal, $tanggal);
 
     $sudahDicatat = array();
     foreach ($rowsMobile as $row) {
@@ -93,6 +123,9 @@ function cekPemanenMobile($tipe, $tanggal, $nikmandor)
             continue;
         }
         if ($tipe == 'mutu' && pemanenMutuKosong($row)) {
+            continue;
+        }
+        if (blokDiluarBkm($bkm, $tanggal, $nikmandor, $nik, $kodeorg)) {
             continue;
         }
         $k = strtoupper($kodeorg) . '|' . (int)$nik;
@@ -220,6 +253,8 @@ function bandingkanGrupMobile($tipe, $grup)
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $erp[$r['tanggal'] . '|' . (int)$r['nikmandor']][strtoupper($r['kodeorg']) . '|' . (int)$r['nik']] = 1;
     }
+    // Blok mobile yang tidak ada di Kegiatan Panen pemanen itu (blok HP salah) tidak dihitung kurang
+    $bkm = blokBkmMobile(min($tanggal), max($tanggal));
 
     $kurang = array();
     foreach ($rowsMobile as $row) {
@@ -231,6 +266,9 @@ function bandingkanGrupMobile($tipe, $grup)
             continue;
         }
         if ($tipe == 'mutu' && pemanenMutuKosong($row)) {
+            continue;
+        }
+        if (blokDiluarBkm($bkm, $row['tanggal'], $mandor, $nik, $kodeorg)) {
             continue;
         }
         $k = strtoupper($kodeorg) . '|' . (int)$nik;
