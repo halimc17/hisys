@@ -37,7 +37,8 @@ if(isTransactionPeriod())//check if transaction period is normal
 				  </tr>
 		     </thead>
 			 <tbody>";
-			$no=0;	 
+			$no=0;
+			$bukanPalmaPrima = getindukPT($_SESSION['empl']['lokasitugas']) != 'PPP';
 			while($bar=$res->fetch())
 			{
 				
@@ -77,6 +78,10 @@ if(isTransactionPeriod())//check if transaction period is normal
 				$pakaibkm = $dataM[0]['jlh'];
 				// $saldoqty=($saldoqty+$qtynotpostedin)-$qtynotposted;
 				$saldoqty=$saldoqty-$qtynotposted-$pakaibkm;
+				// Abaikan sisa presisi floating-point yang secara praktis nol.
+				if ($bukanPalmaPrima && abs($saldoqty) < 1e-12) {
+					$saldoqty = 0;
+				}
 				
 			  if($saldoqty>0)
 			   {
