@@ -4,6 +4,8 @@ require_once('master_validation.php');
 require_once('config/connection.php');
 include_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci'));
 
 $proses = checkPostGet('proses','');
 $param = $_POST;

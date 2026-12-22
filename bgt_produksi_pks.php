@@ -106,5 +106,6 @@ echo"<fieldset><legend><b>".$_SESSION['lang']['list']."</b></legend>";
 echo"<div id=contain><script>loadData()</script></div>";
 echo"</fieldset>";
 CLOSE_BOX();
+include_once('lib/bgtKunciPpp.php'); echo bgt_ppp_sembunyi();
 echo close_body();
 ?>

@@ -160,6 +160,7 @@ switch($method){
 				'lastupdate' => date('Y-m-d H:i:s')
 			);
 			$where = "notransaksi='".$notransaksi."' and pta='PTA'";
+			$where.= " and (pta='PTA' or 1=1".bgt_ppp_bukan($table=='bgt_kapital' ? 'kodeunit' : 'kodeorg').")";
 			$str = updateQuery($dbname,$table,$data,$where);
 			$owlPDO->exec($str);
 
@@ -1829,7 +1830,7 @@ switch($method){
 			exit("Error : Data sudah ditutup atau dalam proses persetujuan.");
 		}
 		
-		$str = "delete from " . $dbname . ".bgt_kapital where notransaksi = '".$param['notransaksi']."' and tahunbudget = '".$param['tahun']."'";
+		$str = "delete from " . $dbname . ".bgt_kapital where notransaksi = '".$param['notransaksi']."' and tahunbudget = '".$param['tahun']."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeunit').")";
 		try {$owlPDO->exec($str);} catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n";die();}
 	}else{
 		$str = "SELECT * FROM " . $dbname . ".bgt_budget where notransaksi = '".$param['notransaksi']."' and tahunbudget = '".$param['tahun']."' and pta='PTA' and tutup!='0' and statuspta!='0'";
@@ -1838,7 +1839,7 @@ switch($method){
 			exit("Error : Data sudah ditutup atau dalam proses persetujuan.");
 		}
 		
-		$str = "delete from " . $dbname . ".bgt_budget where notransaksi = '".$param['notransaksi']."' and tahunbudget = '".$param['tahun']."'";
+		$str = "delete from " . $dbname . ".bgt_budget where notransaksi = '".$param['notransaksi']."' and tahunbudget = '".$param['tahun']."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeorg').")";
 		try {$owlPDO->exec($str);} catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n";die();}
 	}
 	break;
@@ -1851,7 +1852,7 @@ switch($method){
 				exit("Error : Data sudah ditutup atau dalam proses persetujuan.");
 			}
 			
-			$str = "delete from " . $dbname . ".bgt_kapital where kunci='".$param['kunci']."'";
+			$str = "delete from " . $dbname . ".bgt_kapital where kunci='".$param['kunci']."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeunit').")";
 			try {$owlPDO->exec($str);} catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n";die();}
 		}else{		
 			$str = "SELECT * FROM " . $dbname . ".bgt_budget where kunci='".$param['kunci']."' and pta='PTA' and tutup!='0' and statuspta!='0'";
@@ -1860,7 +1861,7 @@ switch($method){
 				exit("Error : Data sudah ditutup atau dalam proses persetujuan.");
 			}
 			
-			$str = "delete from " . $dbname . ".bgt_budget where kunci='".$param['kunci']."'";
+			$str = "delete from " . $dbname . ".bgt_budget where kunci='".$param['kunci']."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeorg').")";
 			try {$owlPDO->exec($str);} catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n";die();}
 		}
 	break;
@@ -1871,7 +1872,7 @@ switch($method){
 			exit("Error : Data sudah ditutup atau dalam proses persetujuan.");
 		}
 		
-		$str = "delete from " . $dbname . ".bgt_budget where kodeorg like '".$param['divisi']."%' and tahunbudget = '".$param['tahun']."' and kodebudget = '".$param['kodebudget']."' and kegiatan = '".$param['kegiatan']."'";
+		$str = "delete from " . $dbname . ".bgt_budget where kodeorg like '".$param['divisi']."%' and tahunbudget = '".$param['tahun']."' and kodebudget = '".$param['kodebudget']."' and kegiatan = '".$param['kegiatan']."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeorg').")";
 		try {$owlPDO->exec($str);} catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n";die();}
 	break;
 	case'loaddata':
@@ -3521,7 +3522,7 @@ switch($method){
 		$owlPDO->exec($str);
 		
 		# update flag menjadi 9
-		$str = "update " . $dbname . ".".$table." set statuspta='9' where notransaksi = '" . $notransaksi . "'"; 
+		$str = "update " . $dbname . ".".$table." set statuspta='9' where notransaksi = '" . $notransaksi . "' and (pta='PTA' or 1=1".bgt_ppp_bukan($table=='bgt_kapital' ? 'kodeunit' : 'kodeorg').")";
 		#exit("error".$str);
 		$owlPDO->exec($str);
 

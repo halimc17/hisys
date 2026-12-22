@@ -394,5 +394,6 @@ drawTab('FRM',$hfrm,$frm,140,'100%');
 //===============================================	
 
 CLOSE_BOX();
+include_once('lib/bgtKunciPpp.php'); echo bgt_ppp_sembunyi();
 echo close_body();
 ?>

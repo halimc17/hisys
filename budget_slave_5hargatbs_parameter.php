@@ -3,6 +3,8 @@ require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 
 $method = checkPostGet('method', '');
 if(count($_POST)>0){
@@ -31,7 +33,7 @@ switch ($method) {
 		</tr></thead>";
 		
         $no = 0;
-        $str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'";
+        $str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'".bgt_ppp_bukan('pabrik');
         $res = fetchdata($str);
         foreach($res as $bar){
             $no+=1;
@@ -236,10 +238,10 @@ switch ($method) {
     case'posting':
 		try{
 		$owlPDO->beginTransaction();
-		$str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'";
+		$str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'".bgt_ppp_bukan('pabrik');
         $res = fetchdata($str);#exit("error".$str);
         foreach($res as $bar){
-			$whr = " and kodeorg like '".$param['kodeorg']."%' and tipebudget='MILL' and tahunbudget='".$param['tahun']."' and pta='BGT' and kodebudget in ('".$bar['kodebarang']."')";
+			$whr = " and kodeorg like '".$param['kodeorg']."%' and tipebudget='MILL' and tahunbudget='".$param['tahun']."' and pta='BGT' and kodebudget in ('".$bar['kodebarang']."')".bgt_ppp_bukan('kodeorg');
 			$sql = "select * from ".$dbname.".bgt_budget where 1=1 ".$whr." and keterangan='".$bar['kodeorg']."' and keterangan2='".$bar['tahuntanam']."'";
 			$req = fetchdata($sql);
 			if(count($res)>0){
@@ -250,7 +252,7 @@ switch ($method) {
 			}
 		}
 		
-		$str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'";
+		$str = "select * from " . $dbname . ".bgt_hargatbs_parameter where tahun='".$param['tahun']."' and pabrik like '".$param['kodeorg']."%' and kodebarang='".$param['namabarang']."'".bgt_ppp_bukan('pabrik');
         $res = fetchdata($str);#exit("error".$str);
         foreach($res as $bar){
 			
@@ -366,7 +368,7 @@ switch ($method) {
 			$str = "select tahunbudget,millcode,kodeunit, ".$n.",".$e." from " . $dbname . ".bgt_produksi_pks where tahunbudget ='".$param['tahun']."' and millcode = '".$param['kodeorg']."' ".$wh." ".$group.""; 
 			$res = fetchdata($str);
 			foreach($res as $val){
-				$whr = " and kodeorg like '".$param['kodeorg']."%' and tipebudget='MILL' and tahunbudget='".$param['tahun']."' and pta='BGT' and kodebudget = '".$bar['kodebarang']."'";
+				$whr = " and kodeorg like '".$param['kodeorg']."%' and tipebudget='MILL' and tahunbudget='".$param['tahun']."' and pta='BGT' and kodebudget = '".$bar['kodebarang']."'".bgt_ppp_bukan('kodeorg');
 				$sql = "select * from ".$dbname.".bgt_budget where 1=1 ".$whr." and keterangan='".$bar['kodeorg']."' and keterangan2='".$bar['tahuntanam']."'"; #exit("error".$sql);
 				$req = fetchdata($sql);
 				if(count($req)>0){					
@@ -551,6 +553,7 @@ switch ($method) {
     case'loaddata':
         $where = "";
 		$where = " and pabrik in (".getOrgDetail(2).")";
+		$where.=bgt_ppp_bukan('pabrik');
 		
 		if($param['tahun']!=''){
 			$where.=" and tahun = '".$param['tahun']."'";

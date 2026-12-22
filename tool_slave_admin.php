@@ -178,7 +178,7 @@ switch ($method) {
 			}
 
 			// 20140507, dz
-			$apdet = "UPDATE " . $dbname . ".`bgt_blok` SET `kodeblok` = '" . $blokbaru . "' WHERE `kodeblok` = '" . $bloklama . "'";
+			$apdet = "UPDATE " . $dbname . ".`bgt_blok` SET `kodeblok` = '" . $blokbaru . "', lastupdate=lastupdate WHERE `kodeblok` = '" . $bloklama . "'";
 			try {
 				$owlPDO->exec($apdet);
 			} catch (PDOException $e) {
@@ -390,7 +390,7 @@ switch ($method) {
 				print " Gagal  !: " . $e->getMessage() . "<br/>";
 				die();
 			}
-			$apdet = "UPDATE " . $dbname . ".`bgt_produksi_kebun` SET `kodeblok` = '" . $blokbaru . "' WHERE `kodeblok` = '" . $bloklama . "'";
+			$apdet = "UPDATE " . $dbname . ".`bgt_produksi_kebun` SET `kodeblok` = '" . $blokbaru . "', lastupdate=lastupdate WHERE `kodeblok` = '" . $bloklama . "'";
 			try {
 				$owlPDO->exec($apdet);
 			} catch (PDOException $e) {

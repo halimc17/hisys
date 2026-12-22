@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('index'), array('keterangan'));
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 
@@ -80,7 +82,7 @@ switch ($method) {
 				throw new PDOException("Persen sebaran belum ada.");
 			}
 
-			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and `tipebudget` = 'ESTATE' and kodebudget != 'UMUM' and pta='BGT' and kodeorg like '" . $param['divisi'] . "%' and `kegiatan` = '" . $param['kegiatan'] . "' and kodeorg in (select kodeblok from " . $dbname . ".bgt_blok where `tahunbudget` = '" . $param['tahun'] . "' and kodeblok like '" . $param['divisi'] . "%' and thntnm='" . $param['tt'] . "')";
+			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and `tipebudget` = 'ESTATE' and kodebudget != 'UMUM' and pta='BGT' and kodeorg like '" . $param['divisi'] . "%' and `kegiatan` = '" . $param['kegiatan'] . "' and kodeorg in (select kodeblok from " . $dbname . ".bgt_blok where `tahunbudget` = '" . $param['tahun'] . "' and kodeblok like '" . $param['divisi'] . "%' and thntnm='" . $param['tt'] . "')" . bgt_ppp_bukan('kodeorg');
 			$res = fetchdata($str);
 			if (count($res) > 0) {
 				foreach ($res as $bar) {
@@ -1047,7 +1049,7 @@ switch ($method) {
 			$wh .= " and kodeorg in (select kodeblok from " . $dbname . ".bgt_blok where `tahunbudget` = '" . $param['tahun'] . "' and `kodeblok` like '" . $param['divisi'] . "%'  and thntnm='" . $param['tt'] . "')";
 
 
-			$str = "delete from " . $dbname . ".bgt_budget  where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%' " . $wh . "";
+			$str = "delete from " . $dbname . ".bgt_budget  where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%' " . $wh . bgt_ppp_bukan('kodeorg');
 			$owlPDO->exec($str);
 
 			$owlPDO->commit();
@@ -1084,13 +1086,13 @@ switch ($method) {
 
 			$where = " and tipebudget = 'ESTATE' and kodebudget!='UMUM' and pta='BGT'";
 
-			$str = "select * from " . $dbname . ".bgt_budget where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%' and kunci not in (select kunci from " . $dbname . ".bgt_distribusi)";
+			$str = "select * from " . $dbname . ".bgt_budget where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%' and kunci not in (select kunci from " . $dbname . ".bgt_distribusi)" . bgt_ppp_bukan('kodeorg');
 			$res = fetchdata($str);
 			if (count($res) > 0) {
 				throw new PDOException("Masih ada data yang belum di sebarkan.");
 			}
 
-			$str = "update " . $dbname . ".bgt_budget set tutup='1' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='1' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%'" . bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$owlPDO->exec($str);
 
 			$owlPDO->commit();
@@ -1105,7 +1107,7 @@ switch ($method) {
 			$owlPDO->beginTransaction();
 
 			$where = " and tipebudget = 'ESTATE' and kodebudget!='UMUM' and pta='BGT'";
-			$str = "update " . $dbname . ".bgt_budget set tutup='0' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='0' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['divisi'] . "%'" . bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$owlPDO->exec($str);
 
 			$owlPDO->commit();
@@ -1401,7 +1403,7 @@ switch ($method) {
 		$colspan = 28;
 
 		$rowspan = "rowspan=2";
-		$str = "select * from " . $dbname . ".bgt_produksi_kebun where substr(kodeunit,1,4) in (" . getOrgDetail(2) . ") " . $where . " order by tahunbudget desc,kodeunit asc,tahuntanam asc";
+		$str = "select * from " . $dbname . ".bgt_produksi_kebun where substr(kodeunit,1,4) in (" . getOrgDetail(2) . ") " . $where . bgt_ppp_bukan('kodeunit') . " order by tahunbudget desc,kodeunit asc,tahuntanam asc";
 		$res = fetchdata($str);
 		if (count($res) > 0) {
 			foreach ($res as $key => $val) {
@@ -1491,7 +1493,7 @@ switch ($method) {
 			$where .= " and a.kodeorg like '" . $param['kodeorg'] . "%'";
 		}
 		$where .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
-		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$tab = "<table id=pvtTable cellpadding=10 cellspacing=1 border=0 class='sortable'>
 			<thead>
 				<tr class=rowheader style=height:25px>
@@ -1713,7 +1715,7 @@ switch ($method) {
 		}
 		$where .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		//$where.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
-		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 
 
 		$limit = 15;
@@ -1943,7 +1945,7 @@ switch ($method) {
 			$where .= " and kegiatan in (select kodekegiatan from " . $dbname . ".setup_kegiatan where kodekegiatan like '%" . $param['kegiatan'] . "%' or namakegiatan like '%" . $param['kegiatan'] . "%')";
 		}
 		$where .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
-		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$where .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 
 		if ($param['jlhbaris'] > '5000') {
 			exit("Warning : Jumlah baris maksimal 5000");
@@ -2093,7 +2095,7 @@ switch ($method) {
 					<th align=center>Action</th>
 				</tr>
 			</thead><tbody>";
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and a.kodeorg like '" . $param['divisi'] . "%'";
 		$wh .= " and a.kegiatan = '" . $param['kegiatan'] . "'";
 		$wh .= " and b.thntnm = '" . $param['tt'] . "'";
@@ -2235,7 +2237,7 @@ switch ($method) {
 		$wh .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		$wh .= " and (kodebudget like 'EXPL%' or kodebudget like 'SDM%')";
 
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and substr(a.kodeorg,1,6) = '" . $param['divisi'] . "'";
 
 		$data = array();
@@ -2407,7 +2409,7 @@ switch ($method) {
 		$wh .= " and a.tahunbudget = '" . $param['tahun'] . "'";
 		$wh .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		$wh .= " and substr(kodebudget,1,2)='M-'";
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and substr(a.kodeorg,1,6) = '" . $param['divisi'] . "'";
 
 		$nmbrg = makeOption($dbname, 'log_5masterbarang', 'kodebarang,namabarang');
@@ -2581,7 +2583,7 @@ switch ($method) {
 		$wh .= " and a.tahunbudget = '" . $param['tahun'] . "'";
 		$wh .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		$wh .= " and kodebudget='TOOL'";
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and substr(a.kodeorg,1,6) = '" . $param['divisi'] . "'";
 
 		$nmbrg = makeOption($dbname, 'log_5masterbarang', 'kodebarang,namabarang');
@@ -2753,7 +2755,7 @@ switch ($method) {
 		$wh .= " and a.tahunbudget = '" . $param['tahun'] . "'";
 		$wh .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		$wh .= " and kodebudget = 'KONTRAK'";
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and substr(a.kodeorg,1,6) = '" . $param['divisi'] . "'";
 
 		$data = array();
@@ -2921,7 +2923,7 @@ switch ($method) {
 		$wh .= " and a.tahunbudget = '" . $param['tahun'] . "'";
 		$wh .= " and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'";
 		$wh .= " and kodebudget='VHC'";
-		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'";
+		$wh .= " and substr(a.kodeorg,1,4) = '" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$wh .= " and substr(a.kodeorg,1,6) = '" . $param['divisi'] . "'";
 
 		$optnopol = makeOption($dbname, 'vhc_5master', 'kodevhc,nopol');
@@ -3063,6 +3065,7 @@ switch ($method) {
 			$whr .= " and `tahunbudget` = '" . $param['tahun'] . "'";
 			$whr .= " and `kodebudget` = '" . $param['kdbudget'] . "'";
 			$whr .= " and `kodeorg` like '" . $param['divisi'] . "%'";
+			$whr .= bgt_ppp_bukan('kodeorg');
 			$whr .= " and `kegiatan` = '" . $param['kegiatan'] . "'";
 			if ($param['kodebarang'] != '') {
 				$whr .= " and `kodebarang` = '" . $param['kodebarang'] . "'";

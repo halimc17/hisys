@@ -2,6 +2,8 @@
 session_start();
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('id', 'kunci'), array('keterangan'), 'bgt_kapital', array('sesi' => array('tutup')));
 include_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
 
@@ -211,7 +213,7 @@ switch($_POST['proses']){
       break; 
   case'tutup':
       $str="update ".$dbname.".bgt_kapital set tutup=1,updateby=".$_SESSION['standard']['userid']." 
-          where kodeunit='".$_SESSION['empl']['lokasitugas']."' and tahunbudget='".$_POST['tahun']."'";
+          where kodeunit='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . " and tahunbudget='".$_POST['tahun']."'";
       try{$owlPDO->exec($str); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
              
       break;
@@ -246,8 +248,9 @@ switch($_POST['proses']){
 	} else if ($_SESSION['empl']['tipelokasitugas']=='KANWIL'){
 		$where = "";
 	} else {
-		$where = " and kodeunit = '".$_SESSION['empl']['lokasitugas']."'";
+		$where = " and kodeunit = '".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . "";
 	}
+	$where.= bgt_ppp_bukan('a.kodeunit');
 	
 	$sCount="select * from ".$dbname.".bgt_kapital a left join
 			   ".$dbname.".sdm_5tipeasset b on a.jeniskapital=b.kodetipe
@@ -329,7 +332,7 @@ switch($_POST['proses']){
 	case'rekap':
 		$tab="";
 		
-		$str="select namatipe, sum(hargatotal) as hargatotal, jeniskapital, kodeunit, tahunbudget from ".$dbname.".bgt_kapital a left join ".$dbname.".sdm_5tipeasset b on a.jeniskapital=b.kodetipe where kodeunit='".$_SESSION['empl']['lokasitugas']."' and tahunbudget='".$_POST['tahun']."' group by namatipe order by tahunbudget desc";
+		$str="select namatipe, sum(hargatotal) as hargatotal, jeniskapital, kodeunit, tahunbudget from ".$dbname.".bgt_kapital a left join ".$dbname.".sdm_5tipeasset b on a.jeniskapital=b.kodetipe where kodeunit='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . " and tahunbudget='".$_POST['tahun']."' group by namatipe order by tahunbudget desc";
 		
 		$res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
 		$res->setFetchMode(PDO::FETCH_ASSOC);

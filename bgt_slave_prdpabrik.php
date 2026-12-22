@@ -4,6 +4,8 @@ require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 
 $method = checkPostGet('method', '');
 if(count($_POST)>0){
@@ -23,7 +25,7 @@ switch ($method) {
 		try{
 		$owlPDO->beginTransaction();
 			
-			$str="delete from ".$dbname.".bgt_produksi_pks  where kunci='".$param['kunci']."'";
+			$str="delete from ".$dbname.".bgt_produksi_pks  where kunci='".$param['kunci']."'".bgt_ppp_bukan('millcode');
 			$owlPDO->exec($str);
 			
 			$owlPDO->commit();
@@ -316,6 +318,7 @@ switch ($method) {
 		if($param['kodeorg']!=''){
 			$where.=" and millcode = '".$param['kodeorg']."'";
 		}
+		$where.=bgt_ppp_bukan('millcode');
 		$induk=makeOption($dbname,'organisasi','kodeorganisasi,induk');
 		
         $tab = "";
@@ -431,6 +434,7 @@ switch ($method) {
 		if($param['kodeorg']!=''){
 			$where.=" and millcode = '".$param['kodeorg']."'";
 		}
+		$where.=bgt_ppp_bukan('millcode');
 		if($param['sebaran']!=''){
 			if($param['sebaran']==0){				
 				$where.=" and (olah01+olah02+olah03+olah04+olah05+olah06+olah07+olah08+olah09+olah10+olah11+olah12)=0";

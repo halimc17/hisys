@@ -70,5 +70,6 @@ echo"<div id='contain'>";
 echo"<script>loadData()</script></div>";
 echo"</fieldset>";
 CLOSE_BOX();
+include_once('lib/bgtKunciPpp.php'); echo bgt_ppp_sembunyi();
 close_body();
 ?>

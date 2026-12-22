@@ -5,6 +5,8 @@ require_once('config/connection.php');
 include_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
 include_once('lib/HtmlExcel.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci'), array(), 'bgt_budget', array('sesi' => true));
 
 $kunci               = checkPostGet('kunci', '');
 $rotasi              = checkPostGet('rotasi', '');
@@ -55,7 +57,7 @@ switch($proses){
 		
 		$sHk="SELECT sum(jumlah) as jumlahhk FROM ".$dbname.".bgt_budget 
 			   where tahunbudget='".$thnBudget."' and 
-			   kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kegiatan is not null";
+			   kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kegiatan is not null";
 		$qHk=$owlPDO->query($sHk) or die(print " Gagal: ".PDOException::getMessage());
 		$qHk->setFetchMode(PDO::FETCH_ASSOC);
 		$rHk = $qHk->fetch();
@@ -76,7 +78,7 @@ switch($proses){
 		if($divisi!=''){
 			$where=" and a.kodeorg like '".$divisi."%'";
 		}else{
-			$where=" and a.kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+			$where=" and a.kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('a.kodeorg') . "";
 		}
 		if($jenis!=''){
 			$where.=" and a.kodeorg in (select kodeorg from ".$dbname.".setup_blok where statusblok='".$jenis."')";
@@ -84,7 +86,7 @@ switch($proses){
 
 		$sCek="SELECT distinct kodeorg,kegiatan FROM ".$dbname.".bgt_budget a  
 			   where tahunbudget='".$thnBudget."' and 
-			   kodeorg like '".$_SESSION['empl']['lokasitugas']."%' ".$where." and kegiatan is not null";
+			   kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " ".$where." and kegiatan is not null";
 		$numrows=fetchdata($sCek);
 		$rTot=count($numrows);
 
@@ -97,13 +99,13 @@ switch($proses){
 		}
 		
 		
-		$strx="SELECT sum(jumlah) as ttlhk FROM ".$dbname.".bgt_budget a where tahunbudget='".$thnBudget."' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%' ".$where." and kegiatan is not null";
+		$strx="SELECT sum(jumlah) as ttlhk FROM ".$dbname.".bgt_budget a where tahunbudget='".$thnBudget."' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%'" . bgt_ppp_bukan('kodeorg') . " ".$where." and kegiatan is not null";
 		$resttl=fetchdata($strx);
 		
 		$sCek2="SELECT distinct a.kodeorg,a.kegiatan,b.namakegiatan,a.noakun FROM " . $dbname . ".bgt_budget  a 
 				left join " . $dbname . ".setup_kegiatan b  on a.kegiatan=b.kodekegiatan
 			   where tahunbudget='" . $thnBudget . "' and 
-			   a.kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%' ".$where." and kegiatan is not null";            
+			   a.kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%'" . bgt_ppp_bukan('a.kodeorg') . " ".$where." and kegiatan is not null";            
 		$numrows=count(fetchdata($sCek2));
 		$qCek2=$owlPDO->query($sCek2) or die(print " Gagal: ".PDOException::getMessage());
 		$qCek2->setFetchMode(PDO::FETCH_ASSOC);
@@ -196,7 +198,7 @@ switch($proses){
 	if($divisi!=''){
 		$where=" and kodeorg like '".$divisi."%'";
 	}else{
-		$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+		$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . "";
 	}
 	if($jenis!=''){
 		$where.=" and kodeorg in (select kodeorg from ".$dbname.".setup_blok where statusblok='".$jenis."')";
@@ -214,7 +216,7 @@ switch($proses){
 	$rHk = $qHk->fetch();
 	$hkkegblok=$rHk['jumlahhk'];
 
-	$strx="SELECT sum(jumlah) as ttlhk FROM ".$dbname.".bgt_budget a where tahunbudget='".$thnBudget."' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%' ".$where." and kodebudget != 'SUPERVISI' and kegiatan is not null";
+	$strx="SELECT sum(jumlah) as ttlhk FROM ".$dbname.".bgt_budget a where tahunbudget='".$thnBudget."' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%'" . bgt_ppp_bukan('kodeorg') . " ".$where." and kodebudget != 'SUPERVISI' and kegiatan is not null";
 	$resttl=fetchdata($strx);	
 	$hktotal=$resttl[0]['ttlhk'];
 
@@ -246,7 +248,7 @@ switch($proses){
 			$where=" and kodeorg like '".$divisi."%'";
 			$wherex=" and kodeblok like '".$divisi."%'";
 		}else{
-			$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+			$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . "";
 		}
 		if($jenis=='PNN'){
 			$where.=" and noakun like '611%'";
@@ -256,7 +258,7 @@ switch($proses){
 			$where.=" and kodeorg in (select kodeorg from ".$dbname.".setup_blok where statusblok='".$jenis."')";
 		}
 		
-		$sList="select * from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
+		$sList="select * from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
 		$jlh = count(fetchdata($sList));
 		if($jlh<1){
 			exit("Error : Data Kosong");
@@ -273,7 +275,7 @@ switch($proses){
 		$str="select sum(jjg01+jjg02+jjg03+jjg04+jjg05+jjg06+jjg07+jjg08+jjg09+jjg10+jjg11+jjg12) as totaljjg, sum(jjg01) as jjg01,sum(jjg02) as jjg02, sum(jjg03) as jjg03, 
 		sum(jjg04) as jjg04,sum(jjg05) as jjg05,sum(jjg06) as jjg06,sum(jjg07) as jjg07,sum(jjg08) as jjg08, 
 		sum(jjg09) as jjg09,sum(jjg10) as jjg10,sum(jjg11) as jjg11,sum(jjg12) as jjg12
-		from ".$dbname.".bgt_produksi_kebun where kodeunit like '".$_SESSION['empl']['lokasitugas']."%' and tahunbudget='".$thnBudget."' ".$wherex."";
+		from ".$dbname.".bgt_produksi_kebun where kodeunit like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " and tahunbudget='".$thnBudget."' ".$wherex."";
 		$res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
 		$res->setFetchMode(PDO::FETCH_ASSOC);
 		while($bar=$res->fetch()){
@@ -391,7 +393,7 @@ switch($proses){
 		if($divisi!=''){
 			$where=" and kodeorg like '".$divisi."%'";
 		}else{
-			$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+			$where=" and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . "";
 		}
 		if($jenis=='PNN'){
 			$where.=" and noakun like '611%'";
@@ -402,13 +404,13 @@ switch($proses){
 		}
 		
 		
-		$sCek="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
+		$sCek="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
 		$qCek=$owlPDO->query($sCek) or die(print " Gagal: ".PDOException::getMessage());
 		$qCek->setFetchMode(PDO::FETCH_ASSOC);
 		$numrows=owlBaris($qCek);
 		$rCek=$numrows;
 		if($rCek!=0){
-			$SDelbudget="delete from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
+			$SDelbudget="delete from ".$dbname.".bgt_budget where kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kodebudget='SUPERVISI' and tahunbudget='".$thnBudget."' ".$where."";
 			try{$owlPDO->exec($SDelbudget); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
 		}else{
 			exit("Error: Data Kosong");

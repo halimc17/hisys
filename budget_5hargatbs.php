@@ -218,5 +218,6 @@ OPEN_BOX();
 echo"<div id=detail></div>";
 CLOSE_BOX();
 echo"</div>";
+include_once('lib/bgtKunciPpp.php'); echo bgt_ppp_sembunyi();
 echo close_body();
 ?>

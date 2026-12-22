@@ -4,6 +4,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array(), array(), 'bgt_budget', array('sesi' => array('fileSelected')));
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 require_once 'dompdf/PHPExcel.php';
@@ -23,7 +25,7 @@ switch ($method) {
 			$wh="";
 			$wh.=" and tipebudget = 'ESTATE' and kodebudget!='UMUM' and pta='BGT'";
 			
-			$str="delete from ".$dbname.".bgt_budget  where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['divisi']."%' ".$wh."";
+			$str="delete from ".$dbname.".bgt_budget  where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['divisi']."%' ".$wh.bgt_ppp_bukan('kodeorg');
 			$owlPDO->exec($str);
 			
 			
@@ -42,8 +44,9 @@ switch ($method) {
 			$where.=" and a.tahunbudget = '".$param['tahun']."'";
 		}
 		
-		$where.=" and a.kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+		$where.=" and a.kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('a.kodeorg') . "";
 		$where.=" and a.tipebudget = 'ESTATE' and a.kodebudget!='UMUM' and a.pta='BGT'"; //and a.keterangan='UPLOAD'";
+		$where.=bgt_ppp_bukan('a.kodeorg');
         $tab="<table id=mytable cellpadding=10 cellspacing=1 border=0 class='sortable' width=100%>
 			<thead>
 				<tr class=rowheader style=height:25px>
@@ -523,6 +526,9 @@ switch ($method) {
 						
 						if(substr($divisi,0,4)!=$param['kodeorg']){
 							$validasi.="Divisi tidak sesuai dengan lokasi tugas anda.<br>";
+						}
+						if(bgt_ppp_kode($divisi)){
+							$validasi.=BGT_PPP_PESAN."<br>";$err++;
 						}
 						
 						$varupah="";

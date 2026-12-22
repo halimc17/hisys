@@ -2,6 +2,8 @@
 session_start();
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('index', 'idData'));
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
@@ -68,7 +70,7 @@ $optNm    =makeOption($dbname, 'organisasi', 'kodeorganisasi,namaorganisasi');
 $optNmAkun=makeOption($dbname, 'keu_5akun', 'noakun,namaakun');
 $nmkode   =makeOption($dbname,'bgt_kode','kodebudget,nama');
 
-$where2=" kodeorg like '%".$_SESSION['empl']['lokasitugas']."%' and tipebudget='TRK' and tahunbudget='".$thnBudget."'";
+$where2=" kodeorg like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and tipebudget='TRK' and tahunbudget='".$thnBudget."'";
 
 switch($proses){
 	case'fileSelected':
@@ -290,7 +292,7 @@ switch($proses){
 		
         $dzArr=Array();
         # list data budget sumber
-        $str="select * from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."' and kodevhc = '".$kodevhcsumber."' and tipebudget = '".$tipebudget."' and kodebudget != 'SUPERVISI' order by kodebudget"; 
+        $str="select * from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."' and kodevhc = '".$kodevhcsumber."' and tipebudget = '".$tipebudget."' and kodebudget != 'SUPERVISI'".bgt_ppp_bukan('kodeorg')." order by kodebudget";
         $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
         $res->setFetchMode(PDO::FETCH_OBJ);
         $no=0;
@@ -1057,6 +1059,7 @@ switch($proses){
 			$where.=" and kodeorg like '".$param['kodetrk']."%'";
 		}
 
+		$where.=bgt_ppp_bukan('kodeorg');
 		$sql="select * from ".$dbname.".bgt_budget where substr(kodeorg,1,4) in (".getOrgDetail(2).") and tipebudget='TRK' ".$where." group by tahunbudget,kodeorg,tipebudget, kodevhc order by tahunbudget desc  ";
 		$res = fetchdata($sql);
 		$jlhbrs = count($res);
@@ -1233,6 +1236,7 @@ switch($proses){
 			$whtt.=" and jenisvhc ='".$jeniskend."' ";
 		}
 		$whtt.=" and kodetraksi like '".substr($param['kodeorg'],0,4)."%' ";
+		$whtt.=bgt_ppp_bukan('kodetraksi');
 		
         $str="select * from ".$dbname.".vhc_5master where 1=1 ".$whtt." and kodevhc not in (select kodevhc from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."' and tipebudget = '".$tipebudget."') and kodevhc in (select kodevhc from ".$dbname.".bgt_vhc_jam_vw where tahunbudget = '".$tahunbudget."') order by kodevhc";   
         $res=fetchdata($str);
@@ -1310,7 +1314,7 @@ switch($proses){
 			
 			#update transaksi
 			$rupiahvhc=0;
-			$str = "select * from " . $dbname . ".bgt_budget where tahunbudget = '".$param['tahunbudget']."' and tipebudget!='TRK' and kodevhc='".$param['kodevhc']."' and pta='BGT'"; #exit("error".$str);
+			$str = "select * from " . $dbname . ".bgt_budget where tahunbudget = '".$param['tahunbudget']."' and tipebudget!='TRK' and kodevhc='".$param['kodevhc']."' and pta='BGT'".bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$res = fetchdata($str);
 			foreach($res as $bar){
 				if($bar['tutup']==1){
@@ -1327,10 +1331,10 @@ switch($proses){
 			$str = "update " . $dbname . ".bgt_budget set tutup='1' where tahunbudget = '".$param['tahunbudget']."' and kodeorg='".$param['kodeorg']."' and tipebudget='TRK' and kodevhc='".$param['kodevhc']."'"; #exit("error".$str);
 			$owlPDO->exec($str);
 			
-			$str="update ".$dbname.".bgt_vhc_jam set tutup='1' where tahunbudget='".$param['tahunbudget']."'";
+			$str="update ".$dbname.".bgt_vhc_jam set tutup='1' where tahunbudget='".$param['tahunbudget']."'".bgt_ppp_bukan('kodetraksi').bgt_ppp_bukan('unitalokasi');
 			$owlPDO->exec($str);
 			
-			$str = "update " . $dbname . ".bgt_budget set tutup='1' where tahunbudget = '".$param['tahunbudget']."' and kodeorg like '".substr($param['kodeorg'],0,4)."%' and tipebudget='WS'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='1' where tahunbudget = '".$param['tahunbudget']."' and kodeorg like '".substr($param['kodeorg'],0,4)."%' and tipebudget='WS'".bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$owlPDO->exec($str);
 			
 			$owlPDO->commit();
@@ -1359,7 +1363,7 @@ switch($proses){
 	
 	case'getThnBudget':
 		$optThnTtp="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-		$sThn="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '%".$_SESSION['empl']['lokasitugas']."%' and tipebudget='TRK' and tutup=0 order by tahunbudget desc";
+		$sThn="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and tipebudget='TRK' and tutup=0 order by tahunbudget desc";
 		$qThn=$owlPDO->query($sThn) or die(print " Gagal: ".PDOException::getMessage());
 		$qThn->setFetchMode(PDO::FETCH_ASSOC);
 		while($rThn=$qThn->fetch())

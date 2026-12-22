@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 require_once('lib/zLib.php');
 $pemisah=$_POST['pemisah'];
 $jenisdata=$_POST['jenisdata'];
@@ -68,7 +70,18 @@ function simpanData($x,$jenisdata){
       foreach($x[0] as $val){
           $header[]=trim($val);
       }
-              
+      #budget unit PPP tidak boleh diupload lewat menu ini: tolak file bila ada kode unit/divisi/blok PPP
+      foreach($x as $key =>$arr){
+          if($key==0){
+              continue;
+          }
+          foreach((array)$arr as $rinc){
+              if(bgt_ppp_kode($rinc)){
+                  exit("Error: line ".$key." (".$rinc.") ".BGT_PPP_PESAN);
+              }
+          }
+      }
+
       switch ($jenisdata) {
           case 'SDM':  
               #ambil kegiatan

@@ -4,6 +4,8 @@ require_once('master_validation.php');
 require_once('config/connection.php');
 include_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('keyId','idData','kunci'), array(), 'bgt_budget', array('sesi' => true));
 
 $proses=checkPostGet('proses','');
 $param=$_POST;
@@ -34,7 +36,7 @@ $optNm=makeOption($dbname, 'organisasi', 'kodeorganisasi,namaorganisasi');
 $optNmAkun=makeOption($dbname, 'keu_5akun', 'noakun,namaakun');
 $optNmKeg=makeOption($dbname, 'setup_kegiatan', 'kodekegiatan,namakegiatan');
 $optKdBgt=makeOption($dbname, 'bgt_kode', 'kodebudget,nama');
-$where2=" kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and tipebudget='ESTATE' and tahunbudget='".$thnBudget."'";
+$where2=" kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and tipebudget='ESTATE' and tahunbudget='".$thnBudget."'";
 //sdm
 $jmlhPerson=checkPostGet('jmlhPerson','');
 $kdGol=checkPostGet('kdGol','');
@@ -408,7 +410,7 @@ switch($proses){
             
         case'getBlok':
             $optBlok="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-            $sVhc="select distinct kodeblok, thntnm from ".$dbname.".bgt_blok where tahunbudget='".$thnBudget."' and kodeblok like '%".$_SESSION['empl']['lokasitugas']."%' and closed=1";
+            $sVhc="select distinct kodeblok, thntnm from ".$dbname.".bgt_blok where tahunbudget='".$thnBudget."' and kodeblok like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeblok') . " and closed=1";
             $qVhc=$owlPDO->query($sVhc) or die(print " Gagal: ".PDOException::getMessage());
             $qVhc->setFetchMode(PDO::FETCH_ASSOC);
             $numrows=owlBaris($qVhc);
@@ -560,7 +562,7 @@ switch($proses){
                 
                 $optupah="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
                 $supah="select distinct golongan from ".$dbname.".bgt_upah where 
-                        kodeorg='".$_SESSION['empl']['lokasitugas']."' 
+                        kodeorg='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeorg') . " 
                         and tahunbudget='".$thnBudget."' and jumlah!=0";
                 $qupah=$owlPDO->query($supah) or die(print " Gagal: ".PDOException::getMessage());
                 $qupah->setFetchMode(PDO::FETCH_ASSOC);
@@ -1077,7 +1079,7 @@ switch($proses){
 	break;
 	case'loadDetailTotal':
             $optBlok="<option value=''>".$_SESSION['lang']['all']."</option>";
-            $sBlok="select distinct kodeblok from ".$dbname.".bgt_blok where kodeblok like '".$_SESSION['empl']['lokasitugas']."%'order by kodeblok asc";
+            $sBlok="select distinct kodeblok from ".$dbname.".bgt_blok where kodeblok like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeblok') . "order by kodeblok asc";
             $qBlok=$owlPDO->query($sBlok) or die(print " Gagal: ".PDOException::getMessage());
             $qBlok->setFetchMode(PDO::FETCH_ASSOC);
             while($rBlok=$qBlok->fetch()){
@@ -1142,7 +1144,7 @@ switch($proses){
 			</thead>
 		";
 			
-        $sLoad="select * from ".$dbname.".bgt_budget_detail where kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kodebudget!='UMUM' and tipebudget='ESTATE' ".$whereCari."";
+        $sLoad="select * from ".$dbname.".bgt_budget_detail where kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kodebudget!='UMUM' and tipebudget='ESTATE' ".$whereCari."";
         $qLoad=$owlPDO->query($sLoad) or die(print " Gagal: ".PDOException::getMessage());
         $qLoad->setFetchMode(PDO::FETCH_ASSOC);
         $numrows=owlBaris($qLoad);
@@ -1163,7 +1165,7 @@ switch($proses){
 			$maxdisplay = ($page * $limit);
 			$nox = 0;
 			$nox = $maxdisplay;
-			$sLoad="select * from ".$dbname.".bgt_budget_detail where kodeorg like '".$_SESSION['empl']['lokasitugas']."%' and kodebudget!='UMUM' and tipebudget='ESTATE' ".$whereCari." limit ".$offset.",".$limit."";
+			$sLoad="select * from ".$dbname.".bgt_budget_detail where kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and kodebudget!='UMUM' and tipebudget='ESTATE' ".$whereCari." limit ".$offset.",".$limit."";
 			$qLoad=$owlPDO->query($sLoad) or die(print " Gagal: ".PDOException::getMessage());
 			$qLoad->setFetchMode(PDO::FETCH_ASSOC);
 			$numrowsx=owlBaris($qLoad);
@@ -1473,7 +1475,7 @@ switch($proses){
                 if($kdBlok!=''){
                     $blok="kodeorg='".$kdBlok."'";
                 }else{
-                    $blok="kodeorg like '%".$_SESSION['empl']['lokasitugas']."%'";
+                    $blok="kodeorg like '%".$_SESSION['empl']['lokasitugas']."%'".bgt_ppp_bukan('kodeorg');
                 }
 				if($excel=='excel'){
 					$tab="<table cellspacing=1 cellpadding=1 class=sortable border=1><thead>";
@@ -1653,11 +1655,11 @@ switch($proses){
             $resVhc = fetchData($qVhc);
 
             // Validasi Alokasi VHC
-            $whereJam = "tahunbudget='".$thnBudget."' and unitalokasi='".$_SESSION['empl']['lokasitugas']."'";
+            $whereJam = "tahunbudget='".$thnBudget."' and unitalokasi='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('unitalokasi') . "";
              $optJam = makeOption($dbname,'bgt_vhc_jam','kodevhc,jumlahjam',$whereJam);
 
             $sAlokasi="select kodevhc,sum(jumlah) as jumlah from ".$dbname.".bgt_budget where tahunbudget='".$thnBudget.
-                    "' and tipebudget<>'TRK' and left(kodeorg,4)='".$_SESSION['empl']['lokasitugas']."' group by left(kodeorg,4),kodevhc";
+                    "' and tipebudget<>'TRK' and left(kodeorg,4)='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeorg') . " group by left(kodeorg,4),kodevhc";
             $resAlokasi = fetchData($sAlokasi);
             $optAlokasi = array();
             foreach($resAlokasi as $row) {
@@ -1682,7 +1684,7 @@ switch($proses){
 
             //proteksi sebaran harus benar
             $strx="select noakun,kodeorg
-                                    FROM bgt_budget_detail where tahunbudget=".$thnBudget." and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'
+                                    FROM bgt_budget_detail where tahunbudget=".$thnBudget." and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . "
                                     and abs((rp01+rp02+rp03+rp04+rp05+rp06+rp07+rp08+rp09+rp10+rp11+rp12)-rupiah)>90";
             $res=$owlPDO->query($strx) or die(print " Gagal: ".PDOException::getMessage());
             $res->setFetchMode(PDO::FETCH_OBJ);
@@ -1714,7 +1716,7 @@ switch($proses){
 
     case'getThnBudget':
             $optThnTtp="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-            $sThn="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '%".$_SESSION['empl']['lokasitugas']."%' and tipebudget='ESTATE' and tutup=0 order by tahunbudget desc";
+            $sThn="select distinct tahunbudget from ".$dbname.".bgt_budget where kodeorg like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . " and tipebudget='ESTATE' and tutup=0 order by tahunbudget desc";
             $qThn=$owlPDO->query($sThn) or die(print " Gagal: ".PDOException::getMessage());
             $qThn->setFetchMode(PDO::FETCH_ASSOC);
             while($rThn=$qThn->fetch())

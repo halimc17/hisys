@@ -277,5 +277,7 @@ echo"<fieldset style=width:1050px;><legend>".$_SESSION['lang']['list']."</legend
 echo"</div></fieldset>";
 CLOSE_BOX();
 echo"</div>";
+include_once('lib/bgtKunciPpp.php');
+echo bgt_ppp_sembunyi();
 echo close_body();
 ?>

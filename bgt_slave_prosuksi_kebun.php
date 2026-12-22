@@ -6,6 +6,8 @@ session_start();
 require_once('master_validation.php');
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array(), array(), 'bgt_budget', array('sesi' => true));
 require_once('lib/zLib.php');	
 $thnbudget=checkPostGet('thnbudget','');
 $method=checkPostGet('method','');
@@ -55,7 +57,7 @@ switch($method)
 
         case 'getthn':
                         $optthnttp="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                        $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%' and tutup=0 order by tahunbudget desc";
+                        $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " and tutup=0 order by tahunbudget desc";
                         $qry=$owlPDO->query($sql) or die(print " Gagal: ".PDOException::getMessage());
                         $qry->setFetchMode(PDO::FETCH_ASSOC);     
                         while ($data=$qry->fetch())
@@ -135,7 +137,7 @@ switch($method)
                 $offset=$page*$limit;
 
                 $ql2="select count(*) as jmlhrow from ".$dbname.".bgt_produksi_kbn_vw a
-                        where kodeblok like '%".$_SESSION['empl']['lokasitugas']."%' ".$tmbh." ".$tmbh2." order by tahunbudget desc, kodeblok asc "; //tahunbudget='".$thnbudget."'
+                        where kodeblok like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeblok') . " ".$tmbh." ".$tmbh2." order by tahunbudget desc, kodeblok asc "; //tahunbudget='".$thnbudget."'
                 $query2=$owlPDO->query($ql2) or die(print " Gagal: ".PDOException::getMessage());
                 $query2->setFetchMode(PDO::FETCH_OBJ);
                 while($jsl=$query2->fetch()){
@@ -162,7 +164,7 @@ switch($method)
                 $sList="select *, ((jjgperpkk * hathnini)*1000 / (jjg01+jjg02+jjg03+jjg04+jjg05+jjg06+jjg07+jjg08+jjg09+jjg10+jjg11+jjg12)) as bjrBgt,
                         (jjg01+jjg02+jjg03+jjg04+jjg05+jjg06+jjg07+jjg08+jjg09+jjg10+jjg11+jjg12) as jjgperthn
                         from ".$dbname.".bgt_produksi_kbn_vw
-                        where kodeunit='".$_SESSION['empl']['lokasitugas']."' ".$tmbh." ".$tmbh2." order by tahunbudget desc, kodeblok asc limit ".$offset.",".$limit."";
+                        where kodeunit='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . " ".$tmbh." ".$tmbh2." order by tahunbudget desc, kodeblok asc limit ".$offset.",".$limit."";
                 $qList=$owlPDO->query($sList) or die(print " Gagal: ".PDOException::getMessage());
                 $qList->setFetchMode(PDO::FETCH_ASSOC);
                 while($rList=$qList->fetch()){
@@ -291,7 +293,7 @@ switch($method)
 
          case'getBlok':
             $optBlok="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-            $sVhc="select distinct kodeblok,thntnm from ".$dbname.".bgt_blok where tahunbudget='".$thnbudget."' and kodeblok like '%".$_SESSION['empl']['lokasitugas']."%' and closed=1";
+            $sVhc="select distinct kodeblok,thntnm from ".$dbname.".bgt_blok where tahunbudget='".$thnbudget."' and kodeblok like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeblok') . " and closed=1";
             $qVhc=$owlPDO->query($sVhc) or die(print " Gagal: ".PDOException::getMessage());
             $qVhc->setFetchMode(PDO::FETCH_ASSOC);
             $numrows=owlBaris($qVhc);
@@ -482,7 +484,7 @@ switch($method)
         case 'cek':
 
                 ##UNTUK VALIDASI DATA YANG UDAH DI TUTUP GK BISA INSERT LAGI
-                $aCek="select distinct tutup from ".$dbname.".bgt_produksi_kebun where tahunbudget='".$thnbudget."' and kodeunit='".$_SESSION['empl']['lokasitugas']."' ";
+                $aCek="select distinct tutup from ".$dbname.".bgt_produksi_kebun where tahunbudget='".$thnbudget."' and kodeunit='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . " ";
                 $bCek=$owlPDO->query($aCek) or die(print " Gagal: ".PDOException::getMessage());
                 $bCek->setFetchMode(PDO::FETCH_ASSOC);
                 while ($cCek=$bCek->fetch())
@@ -553,7 +555,7 @@ switch($method)
 
         case 'getkodeblokHeader':
                 $optKodeBlokHeader="<option value=''>".$_SESSION['lang']['all']."</option>";
-                $sThn = "SELECT distinct kodeblok FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%' order by kodeblok";
+                $sThn = "SELECT distinct kodeblok FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " order by kodeblok";
                 $qThn=$owlPDO->query($sThn) or die(print " Gagal: ".PDOException::getMessage());
                 $qThn->setFetchMode(PDO::FETCH_ASSOC);
                 while($rThn=$qThn->fetch())
@@ -566,7 +568,7 @@ switch($method)
         case 'getthnbudgetHeader':
                 //$bjr="select bjr from ".$dbname.".bgt_bjr WHERE kodeorg='".substr($kdblok,0,4)."'";
                 $optTahunBudgetHeader="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                $sThn = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%' order by tahunbudget desc";
+                $sThn = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " order by tahunbudget desc";
                 $qThn=$owlPDO->query($sThn) or die(print " Gagal: ".PDOException::getMessage());
                 $qThn->setFetchMode(PDO::FETCH_ASSOC);
                 while($rThn=$qThn->fetch())
@@ -577,7 +579,7 @@ switch($method)
         break;
         case 'getThn':
                 $optthnttp="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%' and tutup=0 order by tahunbudget desc";
+                $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " and tutup=0 order by tahunbudget desc";
                 $qry=$owlPDO->query($sql) or die(print " Gagal: ".PDOException::getMessage());
                 $qry->setFetchMode(PDO::FETCH_ASSOC);
                 while ($data=$qry->fetch())
@@ -590,7 +592,7 @@ switch($method)
 
         case 'getOrg':
                 $optorgclose="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                $sql = "SELECT distinct kodeunit FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%' and tutup=0 ";
+                $sql = "SELECT distinct kodeunit FROM ".$dbname.".bgt_produksi_kebun where kodeunit like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeunit') . " and tutup=0 ";
                 $qry=$owlPDO->query($sql) or die(print " Gagal: ".PDOException::getMessage());
                 $qry->setFetchMode(PDO::FETCH_ASSOC);
                 while ($data=$qry->fetch())
@@ -642,7 +644,7 @@ switch($method)
                 }
                 $offset=$page*$limit;
 
-                $ql2="select count(*) as jmlhrow from ".$dbname.".bgt_produksi_kebun where kodeblok like '%".$_SESSION['empl']['lokasitugas']."%' ".$tmbhsimpan." ".$tmbh." order by kodeblok asc "; //tahunbudget='".$thnbudget."'
+                $ql2="select count(*) as jmlhrow from ".$dbname.".bgt_produksi_kebun where kodeblok like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeblok') . " ".$tmbhsimpan." ".$tmbh." order by kodeblok asc "; //tahunbudget='".$thnbudget."'
                 $query2=$owlPDO->query($ql2) or die(print " Gagal: ".PDOException::getMessage());
                 $query2->setFetchMode(PDO::FETCH_OBJ);
                 while($jsl=$query2->fetch()){
@@ -664,7 +666,7 @@ switch($method)
                 }
                 $tab.="<td align=center>Aksi</td></tr></thead><tbody>";	
 
-                $sList="select * from ".$dbname.".bgt_produksi_kbn_kg_vw where kodeunit='".$_SESSION['empl']['lokasitugas']."' ".$tmbhsimpan." ".$tmbh."  order by kodeblok asc limit ".$offset.",".$limit."";
+                $sList="select * from ".$dbname.".bgt_produksi_kbn_kg_vw where kodeunit='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeunit') . " ".$tmbhsimpan." ".$tmbh."  order by kodeblok asc limit ".$offset.",".$limit."";
                 $qList=$owlPDO->query($sList) or die(print " Gagal: ".PDOException::getMessage());
                 $qList->setFetchMode(PDO::FETCH_ASSOC);
                 while($rList=$qList->fetch())

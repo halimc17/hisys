@@ -5,6 +5,8 @@ require_once('master_validation.php');
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci'), array(), 'bgt_budget', array('kosong' => 'baca'));
 
 $proses=checkPostGet('proses','');
 $kodebgt=checkPostGet('kodebgt','');
@@ -34,7 +36,7 @@ if($proses=='jumlahkanhk'){
 		$hke=$tothke;
 	}
 	
-	$str="select * from ".$dbname.".bgt_upah where tahunbudget = '".$thnBudget."' and kodeorg='".$_SESSION['empl']['lokasitugas']."' and golongan='".$kodebgt."'";
+	$str="select * from ".$dbname.".bgt_upah where tahunbudget = '".$thnBudget."' and kodeorg='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeorg') . " and golongan='".$kodebgt."'";
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
     while($bar=$res->fetch()){
@@ -89,7 +91,7 @@ if($cekapa=='station'){
 //cek mesin untuk station
 if($cekapa=='updatetahuntutup'){
     $str="select distinct tahunbudget from ".$dbname.".bgt_budget
-        where tutup = '0' and kodebudget != 'UMUM' and tipebudget = 'MILL' and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'
+        where tutup = '0' and kodebudget != 'UMUM' and tipebudget = 'MILL' and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('kodeorg') . "
         order by tahunbudget desc";
     $lempar="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
@@ -123,7 +125,7 @@ if($cekapa=='tab0'){
      </thead>
      <tbody>";
     $str="select * from ".$dbname.".bgt_budget
-        where kodebudget like 'EXPL%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'";
+        where kodebudget like 'EXPL%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'".bgt_ppp_bukan('kodeorg');
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
     $no=1;
@@ -169,7 +171,7 @@ if($cekapa=='kendaraan'){
 	
     #$str="select * from ".$dbname.".bgt_biaya_jam_ken_vs_alokasi where tahunbudget = '".$tahunbudget."' and kodetraksi in (select kodeorganisasi from ".$dbname.".organisasi where alokasi='".$kodept."') "; //exit("error".$str);
 	
-	$str="select * from ".$dbname.".bgt_vhc_jam where tahunbudget = '".$tahunbudget."' and unitalokasi='".$_SESSION['empl']['lokasitugas']."'"; #exit("error".$str);
+	$str="select * from ".$dbname.".bgt_vhc_jam where tahunbudget = '".$tahunbudget."' and unitalokasi='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('unitalokasi') . ""; #exit("error".$str);
 	
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
@@ -262,7 +264,7 @@ if($cekapa=='tab1'){
        </tr>  
      </thead>
      <tbody>";
-    $str="select * from ".$dbname.".bgt_budget where kodebudget like 'M%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'";
+    $str="select * from ".$dbname.".bgt_budget where kodebudget like 'M%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'".bgt_ppp_bukan('kodeorg');
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
     $no=1;
@@ -323,7 +325,7 @@ if($cekapa=='tab2'){
        </tr>  
      </thead>
      <tbody>";
-    $str="select * from ".$dbname.".bgt_budget where kodebudget in ('PKSM','SERVICE') and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%' order by kodebudget";
+    $str="select * from ".$dbname.".bgt_budget where kodebudget in ('PKSM','SERVICE') and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'".bgt_ppp_bukan('kodeorg')." order by kodebudget";
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
     $no=1;
@@ -410,7 +412,7 @@ if($cekapa=='tab3'){
      </thead>
      <tbody>";
     $str="select * from ".$dbname.".bgt_budget
-        where kodebudget like 'VHC%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'";
+        where kodebudget like 'VHC%' and tipebudget = '".$tipebudget."' and tahunbudget = '".$tahunbudget."' and kodeorg like '".$mesin."%'".bgt_ppp_bukan('kodeorg');
     $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
     $res->setFetchMode(PDO::FETCH_OBJ);
     $no=1;

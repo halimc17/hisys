@@ -1,6 +1,8 @@
 <?php
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci', 'index', 'id'), array('ktrngan', 'ket'), 'bgt_budget', array('sesi' => true, 'tulis' => array('getkodevhc')));
 require_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
 include_once('lib/zFunction.php');
@@ -92,7 +94,7 @@ switch ($method) {
 				throw new PDOException("Masih ada data yang belum di sebarkan.");
 			}
 
-			$str = "update " . $dbname . ".bgt_budget set tutup='1' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='1' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%'" . bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$owlPDO->exec($str);
 
 			$owlPDO->commit();
@@ -107,7 +109,7 @@ switch ($method) {
 			$owlPDO->beginTransaction();
 
 			$where = " and tipebudget = '" . $tipebudget . "' and kodebudget ='UMUM' and pta='BGT'";
-			$str = "update " . $dbname . ".bgt_budget set tutup='0' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='0' where 1=1 " . $where . " and tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%'" . bgt_ppp_bukan('kodeorg'); #exit("error".$str);
 			$owlPDO->exec($str);
 
 			$owlPDO->commit();
@@ -132,6 +134,7 @@ switch ($method) {
 			$whr .= " and millcode = '" . $param['kodeorg'] . "'";
 		}
 		$where .= " and a.kodebudget='UMUM' and a.pta='BGT'";
+		$where .= bgt_ppp_bukan('a.kodeorg');
 		$tab = "<table id=pvtTable cellpadding=8 cellspacing=1 border=0 class='sortable'>
 			<thead>
 				<tr class=rowheader style=height:25px>
@@ -245,7 +248,7 @@ switch ($method) {
 		}
 
 		$where .= " and a.kodebudget='UMUM' and a.pta='BGT'";
-		$where .= " and substr(a.kodeorg,1,4)='" . $_SESSION['empl']['lokasitugas'] . "'";
+		$where .= " and substr(a.kodeorg,1,4)='" . $_SESSION['empl']['lokasitugas'] . "'" . bgt_ppp_bukan('a.kodeorg') . "";
 
 		if ($param['jlhbaris'] > '5000') {
 			exit("Warning : Jumlah baris maksimal 5000");
@@ -432,7 +435,7 @@ switch ($method) {
 				throw new PDOException("Persen sebaran belum ada.");
 			}
 
-			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and kodebudget = 'UMUM' and pta='BGT' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%' and `dept` = '" . $param['dept'] . "'";
+			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and kodebudget = 'UMUM' and pta='BGT' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%'" . bgt_ppp_bukan('kodeorg') . " and `dept` = '" . $param['dept'] . "'";
 			//exit("error".$str);
 			$res = fetchdata($str);
 			if (count($res) > 0) {
@@ -480,7 +483,7 @@ switch ($method) {
 				throw new PDOException("Persen sebaran belum ada.");
 			}
 
-			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and kodebudget = 'UMUM' and pta='BGT' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%' and `aruskas` = '" . $param['aruskas'] . "'";
+			$str = "select * from " . $dbname . ".bgt_budget where `tahunbudget` = '" . $param['tahun'] . "' and kodebudget = 'UMUM' and pta='BGT' and kodeorg like '" . $_SESSION['empl']['lokasitugas'] . "%'" . bgt_ppp_bukan('kodeorg') . " and `aruskas` = '" . $param['aruskas'] . "'";
 			//exit("error".$str);
 			$res = fetchdata($str);
 			if (count($res) > 0) {
@@ -981,7 +984,7 @@ if ($cekapa == 'tab') {
 	$nopol    = makeOption($dbname, 'vhc_5master', 'kodevhc,nopol');
 	$no = 1;
 	$optnmdept = makeOption($dbname, 'sdm_5departemen', 'kode,nama');
-	$str = "select * from " . $dbname . ".bgt_budget where kodebudget like 'UMUM%' and pta='BGT' " . $where . " and tahunbudget like '%" . $pilihtahun0 . "%' " . $wh . "  order by tahunbudget desc,kunci desc, noakun";
+	$str = "select * from " . $dbname . ".bgt_budget where kodebudget like 'UMUM%' and pta='BGT' " . $where . bgt_ppp_bukan('kodeorg') . " and tahunbudget like '%" . $pilihtahun0 . "%' " . $wh . "  order by tahunbudget desc,kunci desc, noakun";
 	$res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
 	$res->setFetchMode(PDO::FETCH_OBJ);
 	while ($bar = $res->fetch()) {
@@ -1211,7 +1214,7 @@ if ($cekapa == 'tabs') {
 	}
 
 	$str = "select a.*, b.tutup,b.keterangan, b.kunci,b.dept from " . $dbname . ".bgt_budget_detail a left join " . $dbname . ".bgt_budget b on a.kunci=b.kunci
-	where a.kodebudget like 'UMUM%' " . $where . " and a.tahunbudget like '%" . $pilihtahun1 . "%' " . $wh . " and b.pta='BGT' order by a.tahunbudget desc, b.kunci desc, a.noakun";
+	where a.kodebudget like 'UMUM%' " . $where . bgt_ppp_bukan('a.kodeorg') . " and a.tahunbudget like '%" . $pilihtahun1 . "%' " . $wh . " and b.pta='BGT' order by a.tahunbudget desc, b.kunci desc, a.noakun";
 	$ttlbrs = count(fetchdata($str));
 	$res = $owlPDO->query($str) or die(print " Gagal: " . PDOException::getMessage());
 	$res->setFetchMode(PDO::FETCH_OBJ);

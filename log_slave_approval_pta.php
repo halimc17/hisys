@@ -16,6 +16,7 @@ if($mobileValid == false){//untuk redirec dari mobile
 require_once('lib/nangkoelib.php');
 require_once('config/connection.php');
 include_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
 
 $karyawanid	 = checkPostGet('karyawanid', $session_id);
 $method      = checkPostGet('method', '');
@@ -336,9 +337,9 @@ case 'getdetail':
 				}
 			} else {
 				if($capital=='NONKAPITAL'){					
-					$strx = "update ".$dbname.".bgt_budget set statuspta='1', tutup='1' where `notransaksi`='".$notransaksi."'";
+					$strx = "update ".$dbname.".bgt_budget set statuspta='1', tutup='1' where `notransaksi`='".$notransaksi."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeorg').")";
 				}else{
-					$strx = "update ".$dbname.".bgt_kapital set statuspta='1', tutup='1' where `notransaksi`='".$notransaksi."'";
+					$strx = "update ".$dbname.".bgt_kapital set statuspta='1', tutup='1' where `notransaksi`='".$notransaksi."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeunit').")";
 				}
 				$owlPDO->exec($strx);
 				
@@ -390,10 +391,10 @@ case 'getdetail':
 			$hasilapp='2';
 		}
 		if($capital=='NONKAPITAL'){			
-			$str="update ".$dbname.".bgt_budget set statuspta='".$hasilapp."' where notransaksi='".$notransaksi."'";
+			$str="update ".$dbname.".bgt_budget set statuspta='".$hasilapp."' where notransaksi='".$notransaksi."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeorg').")";
 			$owlPDO->exec($str);
 		}else{
-			$str="update ".$dbname.".bgt_kapital set statuspta='".$hasilapp."' where notransaksi='".$notransaksi."'";
+			$str="update ".$dbname.".bgt_kapital set statuspta='".$hasilapp."' where notransaksi='".$notransaksi."' and (pta='PTA' or 1=1".bgt_ppp_bukan('kodeunit').")";
 			$owlPDO->exec($str);
 		}
 		
