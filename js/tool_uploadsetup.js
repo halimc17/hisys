@@ -33,7 +33,7 @@ function uploadGantiJenis() {
 	}
 	bagian = document.querySelectorAll('[data-untuk=ubah]');
 	for (i = 0; i < bagian.length; i++) {
-		bagian[i].style.display = info && info.ubah ? '' : 'none';
+		bagian[i].style.display = info && info.ubah && !info.setup ? '' : 'none';
 	}
 	uploadEl('upCaraTambah').checked = true;
 	bagian = document.querySelectorAll('[data-langkah]');
@@ -165,6 +165,21 @@ function uploadReset() {
 	uploadEl('upSimpan').disabled = true;
 	uploadEl('upHasil').innerHTML = '';
 	uploadEl('upKotakHasil').style.display = 'none';
+	uploadTutupPopup();
+	uploadEl('upPopupIsi').innerHTML = '';
+}
+
+function uploadTutupPopup() {
+	uploadEl('upPopup').style.display = 'none';
+}
+
+function uploadBukaPopup() {
+	var p = uploadEl('upPopup');
+	if (p.parentNode !== document.body) { // keluar dari tab supaya tetap tampil di atas halaman
+		document.body.appendChild(p);
+	}
+	uploadEl('upPopupSimpan').style.display = sidikUpload == '' ? 'none' : '';
+	uploadEl('upPopup').style.display = 'block';
 }
 
 function uploadData(method) {
@@ -243,7 +258,6 @@ function uploadTemplate() {
 	if (!data) {
 		return;
 	}
-	data.append('isi', uploadEl('upIsiKosong').checked ? 'kosong' : 'sekarang');
 	var req = new XMLHttpRequest();
 	busy_on();
 	req.open('POST', tujuanUploadSetup, true);
@@ -296,18 +310,18 @@ function uploadPreview() {
 		// jumlah salah (-1 = tidak ada perubahan)####sidik file####tampilan
 		var a = isi.indexOf('####');
 		var b = isi.indexOf('####', a + 4);
-		uploadEl('upKotakHasil').style.display = '';
-		uploadEl('upHasil').innerHTML = isi.substring(b + 4);
+		uploadEl('upPopupIsi').innerHTML = isi.substring(b + 4);
 		if (parseInt(isi.substring(0, a), 10) === 0) {
 			sidikUpload = isi.substring(a + 4, b);
 			uploadEl('upSimpan').disabled = false;
 		}
+		uploadBukaPopup();
 	});
 }
 
 function uploadSaring() {
 	var aksi = uploadEl('upSaring').value;
-	var baris = uploadEl('upHasil').querySelectorAll('tr[data-aksi]');
+	var baris = uploadEl('upPopupIsi').querySelectorAll('tr[data-aksi]');
 	for (var i = 0; i < baris.length; i++) {
 		baris[i].style.display = aksi == '' || baris[i].getAttribute('data-aksi') == aksi ? '' : 'none';
 	}
@@ -324,7 +338,8 @@ function uploadSimpan() {
 		return;
 	}
 	var info = infoUpload[uploadJenis()];
-	var cara = info.ubah && uploadEl('upCaraUbah').checked ? 'Data yang sudah ada <b>ikut diubah</b> sesuai hasil Preview.' : 'Hanya menambah. Data yang sudah ada tidak disentuh.';
+	var cara = info.setup ? 'Baris <b>Baru</b> ditambahkan dan baris <b>Diubah</b> mengubah data yang ada, sesuai hasil Preview.' : (info.ubah && uploadEl('upCaraUbah').checked ? 'Data yang sudah ada <b>ikut diubah</b> sesuai hasil Preview.' : 'Hanya menambah. Data yang sudah ada tidak disentuh.');
+	uploadTutupPopup();
 	alertify.confirm('Simpan', '<b>' + uploadTeks(info.nama) + '</b><br>' + cara + '<br><br>Simpan sekarang?', function () {
 		uploadEl('upSimpan').disabled = true;
 		data.append('filex', file);
@@ -335,6 +350,8 @@ function uploadSimpan() {
 				uploadEl('upSimpan').disabled = false;
 				return;
 			}
+			sidikUpload = '';
+			uploadEl('upPopupIsi').innerHTML = '';
 			uploadSelesai(isi);
 			halRiwayat = 0;
 			uploadEl('upKelengkapan').innerHTML = ''; // dihitung ulang saat tabnya dibuka

@@ -37,12 +37,14 @@ function tkl_baris()
 				'hitung' => "select d.lokasitugas,count(g.karyawanid),count(*) from datakaryawan d left join (select distinct karyawanid from sdm_5gajipokok where idkomponen=1 and jumlah>0 and tahun between concat(year(curdate()),'-01') and concat(year(curdate()),'-12')) g on g.karyawanid=d.karyawanid where d.sistemgaji in ('Bulanan','Harian') and " . tkl_aktif('d') . " group by 1"),
 			array('nama' => 'HK (Hari Kerja Efektif) bulan ini', 'satuan' => '', 'jenis' => 'HK', 'hk' => true),
 			array('nama' => 'Lembur', 'satuan' => 'unit', 'jenis' => 'LEMBUR', 'untuk' => $produksi, 'ada' => "select distinct kodeorg from sdm_5lembur"),
+			array('nama' => 'UMP Daerah tahun ini', 'satuan' => 'unit', 'jenis' => 'UMP', 'untuk' => $produksi, 'ada' => "select distinct kodeorg from sdm_5gajipokok where idkomponen=87 and karyawanid=0 and jumlah>0 and tahun='" . date('Y') . "'"),
 			array('nama' => 'Hak Cuti Tahunan', 'satuan' => 'unit', 'jenis' => 'CUTI', 'untuk' => $produksi, 'ada' => "select distinct kodeorg from sdm_5hakcuti"),
 			array('nama' => 'Shift', 'satuan' => 'unit', 'jenis' => 'SHIFT', 'untuk' => $produksi, 'ada' => "select distinct kodeorg from sdm_5shift")
 		),
 		'Premi' => array(
 			array('nama' => 'Basis Panen', 'satuan' => 'kebun', 'jenis' => 'PANEN', 'untuk' => $kebun, 'ada' => "select distinct left(kodeorg,4) from kebun_5basispanen2 where posting='1' union select distinct left(kodeorg,4) from kebun_5basispanen3"),
-			array('nama' => 'Basis Muat (Upah Angkut TBS)', 'satuan' => 'kebun', 'jenis' => 'MUAT', 'untuk' => $kebun, 'ada' => "select distinct kodeorg from kebun_5premibmtbs"),
+			array('nama' => 'Upah Angkut TBS (Basis Muat)', 'satuan' => 'kebun', 'jenis' => 'MUAT', 'untuk' => $kebun, 'ada' => "select distinct kodeorg from kebun_5premibmtbs"),
+			array('nama' => 'Harga Loading dan Angkut TBS', 'satuan' => 'kebun', 'jenis' => 'ANGKUT', 'untuk' => $kebun, 'ada' => "select distinct left(blok,4) from kebun_5hargaangkut where posting='1'"),
 			array('nama' => 'Premi Traksi', 'satuan' => 'kebun', 'jenis' => 'TRAKSI', 'untuk' => $kebun, 'ada' => "select distinct unit from vhc_5premikegiatan where statuspremi='1' union select distinct unit from vhc_5premikegiatan_v2"),
 			array('nama' => 'Master Kendaraan', 'satuan' => 'kendaraan', 'jenis' => 'VHC', 'jumlah' => "select kodeorg,count(*) from vhc_5master group by 1"),
 			array('nama' => 'Operator Kendaraan', 'satuan' => 'operator', 'jenis' => 'OPR', 'jumlah' => "select d.lokasitugas,count(distinct o.karyawanid) from vhc_5operator o join datakaryawan d on d.karyawanid=o.karyawanid where o.aktif=1 group by 1"),

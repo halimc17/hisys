@@ -274,6 +274,11 @@ if ($_SESSION['empl']['bagian'] == "IT" || $_SESSION['empl']['bagian'] == "BOD")
 		.upTanda{padding:1px 8px;border-radius:8px;white-space:nowrap}
 		.upBARU{background:#DCEEFB}.upUBAH{background:#FFF2CC}.upSALAH{background:#F8D7DA}.upLEWAT{background:#EEEEEE}
 		#upSimpan:disabled{opacity:.45;cursor:not-allowed}
+		#upPopup{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483000;display:none}
+		#upPopup .upKotak{position:absolute;left:3%;right:3%;top:4%;bottom:4%;background:#fff;border-radius:6px;display:flex;flex-direction:column;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+		#upPopup .upKepala{padding:10px 14px;background:#1F4E78;color:#fff;font-weight:bold;border-radius:6px 6px 0 0}
+		#upPopupIsi{flex:1;overflow:auto;padding:10px 14px}
+		#upPopup .upKaki{padding:10px 14px;border-top:1px solid #ddd;text-align:right}
 		.upPenuh{margin:0 0 12px}
 		.kl{padding:4px 8px;white-space:nowrap}
 		td.kl{text-align:center}
@@ -299,10 +304,7 @@ if ($_SESSION['empl']['bagian'] == "IT" || $_SESSION['empl']['bagian'] == "BOD")
 		</div>
 		<div class='upKartu upMati' data-langkah=1>
 			<h4><span>2</span>Unduh dan isi template</h4>
-			<div data-untuk=setup style='display:none;margin-bottom:10px;line-height:22px'>
-				<label><input type=radio name=upIsi id=upIsiSekarang checked> Template berisi setup sekarang, untuk diubah</label><br>
-				<label><input type=radio name=upIsi id=upIsiKosong> Template untuk setup yang belum ada</label>
-			</div>
+			<p data-untuk=setup style='display:none;margin:0 0 10px;line-height:20px'>Satu file untuk ubah dan tambah. Sheet biasa untuk <b>mengubah</b> data yang sudah ada, sheet bertanda <b>(Baru)</b> untuk <b>menambah</b> data baru.</p>
 			<button type=button class=mybutton onclick=uploadTemplate()>Unduh Template Excel</button>
 			<p style='margin:10px 0 0'>Klik sel di Excel untuk melihat petunjuk isinya. Kolom berjudul kuning yang diisi.</p>
 		</div>
@@ -315,11 +317,13 @@ if ($_SESSION['empl']['bagian'] == "IT" || $_SESSION['empl']['bagian'] == "BOD")
 			</div>
 			<button type=button class=mybutton onclick=uploadPreview()>Preview</button>
 			<button type=button class=mybutton id=upSimpan onclick=uploadSimpan() disabled>" . $_SESSION['lang']['save'] . "</button>
-			<p style='margin:10px 0 0'>Simpan aktif setelah Preview tanpa kesalahan.</p>
+			<p style='margin:10px 0 0'>Preview membuka jendela hasil pemeriksaan. Simpan aktif setelah Preview tanpa kesalahan.</p>
 		</div>
 	</div>
 	<div class='upKartu upPenuh' id=upKotakInfo style='display:none'><div id=upInfo></div></div>
-	<div class='upKartu upPenuh' id=upKotakHasil style='display:none'><h4>Hasil</h4><div id=upHasil style='overflow:auto'></div></div>";
+	<div class='upKartu upPenuh' id=upKotakHasil style='display:none'><h4>Hasil</h4><div id=upHasil style='overflow:auto'></div></div>
+	<div id=upPopup><div class=upKotak><div class=upKepala>Preview Upload: periksa sebelum disimpan</div><div id=upPopupIsi></div>
+		<div class=upKaki><button type=button class=mybutton id=upPopupSimpan onclick=uploadSimpan() style='display:none'>" . $_SESSION['lang']['save'] . "</button> <button type=button class=mybutton onclick=uploadTutupPopup()>Tutup</button></div></div></div>";
 	$frm[2] = "<div class='upKartu upPenuh'>
 		<div class=upCari>
 			<select id=upCariJenis class=myinputtext style='width:320px'>" . str_replace("<option value=''>" . $_SESSION['lang']['pilihdata'] . "</option>", "<option value=''>Semua data</option>", $optJenisUpload) . "</select>

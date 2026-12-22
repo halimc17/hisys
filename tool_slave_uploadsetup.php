@@ -56,9 +56,15 @@ try {
 	if (!is_string($jenis) or (!isset($daftar[$jenis]) and $jenis != 'SEMUA')) {
 		throw new TupException('Jenis data belum dipilih.');
 	}
+	if ($jenis != 'SEMUA' and ($x = tup_tolak_jenis($jenis)) !== '') {
+		throw new TupException($x);
+	}
 	$setup = ($jenis == 'SEMUA' or isset($daftar[$jenis]['sheet']));
 	if ($jenis != 'SEMUA' and empty($daftar[$jenis]['ubah'])) {
 		$cara = 'tambah';
+	}
+	if ($setup) { # setup: sheet Ubah Data hanya mengubah, sheet Tambah Baru hanya menambah
+		$cara = 'ubah';
 	}
 	$ctx = array('cara' => $cara, 'pt' => '', 'unit' => array(), 'satu' => '', 'hasil' => array(), 'blok' => array(), 'blokbaru' => array());
 	if ($setup) {
@@ -67,9 +73,8 @@ try {
 
 	switch ($method) {
 		case 'template':
-			$kosong = checkPostGet('isi', '') == 'kosong';
 			if ($setup) {
-				ups_template($ctx, $jenis == 'SEMUA' ? ups_urutan() : array($jenis), $kosong);
+				ups_template($ctx, $jenis == 'SEMUA' ? ups_urutan() : array($jenis));
 			} else {
 				ups_template_data($jenis);
 			}
@@ -135,7 +140,13 @@ try {
  * ===================================================================================== */
 function ups_urutan()
 {
-	return array('AREAL', 'BJR', 'HK', 'LEMBUR', 'TRAKSI', 'PANEN', 'MUAT');
+	$hasil = array();
+	foreach (array('AREAL', 'BJR', 'HK', 'LEMBUR', 'UMP', 'TRAKSI', 'PANEN', 'MUAT', 'TANDAN', 'ANGKUT') as $kode) {
+		if (tup_tolak_jenis($kode) === '') {
+			$hasil[] = $kode;
+		}
+	}
+	return $hasil;
 }
 
 # PT dan unit dibatasi ke unit yang boleh diakses user
@@ -222,7 +233,7 @@ function ups_tabel($jenis)
 			$t = array('kunci' => array(array('Unit', 7), array('Divisi', 9), array('Induk Blok', 12), array('Kode Blok', 13), array('Tahun Tanam', 9), array('Luas Produktif (Ha)', 10), array('Jumlah Pokok', 9), array('Kelompok', 22)),
 				'isi' => array(array('statusblok', 'Status Blok', 'pilih', $status, 11), array('bjr', 'BJR (Kg/Janjang)', 'angka', array(0, 100), 10), array('periode', 'Periode BJR (YYYY-MM)', 'periode', null, 12),
 					array('bulanmulaipanen', 'Bulan Mulai Panen', 'bulat', array(0, 12), 9), array('tahunmulaipanen', 'Tahun Mulai Panen', 'bulat', array(0, 2100), 9)),
-				'ket' => 'Blok lain boleh ditambahkan di baris kosong paling bawah, cukup isi Kode Blok.', 'tambah' => 30);
+				'ket' => 'Blok yang tidak tampil boleh diisi di baris kosong paling bawah, cukup isi Kode Blok.', 'tambah' => 30);
 			break;
 		case 'TRAKSI':
 			$isi = array();
@@ -235,7 +246,7 @@ function ups_tabel($jenis)
 			$isi[] = array('upahkontanan', 'Upah Kontanan (Rp)', 'angka', array(0, 100000000), 11);
 			$isi[] = array('statuspremi', 'Status', 'pilih', array('1' => 'Aktif', '0' => 'Non Aktif'), 10);
 			$t = array('kunci' => array(array('Unit', 7), array('Divisi', 9), array('Kode Kend.', 8), array('Jenis Kendaraan', 18), array('Kode Kegiatan', 12), array('Nama Kegiatan', 38), array('Satuan', 8), array('Jenis Hari', 9), array('Jenis Basis', 11), array('Posisi', 10)),
-				'isi' => $isi, 'ket' => 'Satu baris = unit, divisi, kendaraan, kegiatan, jenis hari, jenis basis dan posisi. Setup baru diisi di baris kosong paling bawah.', 'tambah' => 50);
+				'isi' => $isi, 'ket' => 'Satu baris = unit, divisi, kendaraan, kegiatan, jenis hari, jenis basis dan posisi.', 'tambah' => 50);
 			break;
 		case 'PANEN':
 			$t = array('kunci' => array(array('Unit', 7), array('Divisi', 9), array('Induk Blok', 12), array('Tahun Tanam', 12), array('Luas TM (Ha)', 10), array('Tipe Hari', 9)),
@@ -247,6 +258,23 @@ function ups_tabel($jenis)
 			$t = array('kunci' => array(array('Unit', 7), array('Divisi', 9), array('Nama Divisi', 24), array('Kode Kegiatan', 12), array('Nama Kegiatan', 30), array('Jenis Hari', 15)),
 				'isi' => array(array('harga', 'Tarif Muat (Rp/Kg)', 'angka', array(0, 100000), 10), array('basismuat', 'Basis Muat (Kg/HK)', 'angka', array(0, 1000000), 10), array('tanggalberlaku', 'Berlaku Mulai (tanggal)', 'tanggal', null, 13)),
 				'ket' => 'Berlaku Mulai wajib diisi untuk setiap baris yang diubah. Kolom Basis Muat belum disimpan sistem.', 'tambah' => 20);
+			break;
+		case 'UMP':
+			$t = array('kunci' => array(array('Unit', 7), array('Nama Unit', 34), array('Tahun', 8)), 'isi' => array(array('jumlah', 'UMP (Rp per bulan)', 'angka', array(0, 100000000), 14)),
+				'ket' => 'Satu baris = satu unit untuk satu tahun.', 'tambah' => 10);
+			break;
+		case 'ANGKUT':
+			$isi = array(array('tanggalberlaku', 'Berlaku Mulai (tanggal)', 'tanggal', null, 13));
+			foreach (ups_angkut_kolom() as $k => $n) {
+				$isi[] = array($k, $n . ' (Rp/Kg)', 'angka', array(0, 100000), 11);
+			}
+			$t = array('kunci' => array(array('Unit', 7), array('Divisi', 9), array('Induk Blok', 12), array('Tahun Tanam', 14), array('Luas (Ha)', 9), array('PKS Tujuan', 10), array('Jenis Kendaraan', 10), array('No SPK', 14), array('Kode Kegiatan Angkut', 12), array('Kode Kegiatan Muat', 12)),
+				'isi' => $isi, 'ket' => 'Satu baris = induk blok, PKS tujuan, jenis kendaraan, dan No SPK. Setiap upload membuat harga dengan tanggal berlaku baru, status Belum diajukan.', 'tambah' => 30);
+			break;
+		case 'TANDAN':
+			$t = array('kunci' => array(array('Kelas Lahan', 8), array('Nama Kelas Lahan', 16), array('Tahun Tanam', 9), array('Jumlah Blok di PT Ini', 10)),
+				'isi' => array(array('periode1', 'Periode Awal (YYYY-MM)', 'periode', null, 12), array('periode2', 'Periode Akhir (YYYY-MM)', 'periode', null, 12), array('nilai', 'Tandan per Pokok per Tahun', 'angka', array(0, 100), 12)),
+				'ket' => 'Satu baris = kelas lahan, tahun tanam, dan rentang periode. Berlaku untuk semua PT. Untuk tahun baru isi Periode Awal, Periode Akhir, dan nilainya.', 'tambah' => 20);
 			break;
 	}
 	return $simpan[$jenis] = $t;
@@ -410,6 +438,101 @@ function ups_sekarang($ctx, $jenis)
 				}
 			}
 			break;
+
+		case 'UMP':
+			$nama = array();
+			foreach (tup_ambil("select kodeorganisasi,namaorganisasi from organisasi where kodeorganisasi in (" . $tanya . ")", $unit) as $r) {
+				$nama[$r['kodeorganisasi']] = $r['namaorganisasi'];
+			}
+			foreach (tup_ambil("select kodeorg,tahun,jumlah from sdm_5gajipokok where idkomponen=87 and karyawanid=0 and kodeorg in (" . $tanya . ") order by kodeorg,tahun", $unit) as $r) {
+				$k = $r['kodeorg'] . '|' . trim($r['tahun']);
+				$hasil[$k] = array('id' => array($r['kodeorg'], isset($nama[$r['kodeorg']]) ? $nama[$r['kodeorg']] : '', trim($r['tahun'])), 'lama' => array('jumlah' => $r['jumlah']), 'ada' => true, 'tampil' => true, 'kosong' => false, 'catatan' => '');
+			}
+			foreach ($unit as $u) {
+				foreach (array(date('Y'), date('Y') + 1) as $th) {
+					if (!isset($hasil[$u . '|' . $th])) {
+						$hasil[$u . '|' . $th] = array('id' => array($u, isset($nama[$u]) ? $nama[$u] : '', (string)$th), 'lama' => array(), 'ada' => false, 'tampil' => false, 'kosong' => true, 'catatan' => 'Belum ada UMP tahun ' . $th);
+					}
+				}
+			}
+			break;
+
+		case 'ANGKUT':
+			$blok = array();
+			foreach (tup_ambil("select indukblok,tahuntanam,luasareaproduktif from setup_blok where left(kodeorg,4) in (" . $tanya . ") and tahuntanam<>'0' and length(indukblok)=9 order by indukblok,tahuntanam", $unit) as $r) {
+				$i = $r['indukblok'];
+				if (!isset($blok[$i])) {
+					$blok[$i] = array('tt' => array(), 'ha' => 0);
+				}
+				$blok[$i]['tt'][(int)$r['tahuntanam']] = (int)$r['tahuntanam'];
+				$blok[$i]['ha'] += $r['luasareaproduktif'];
+			}
+			$set = array();
+			foreach (tup_ambil("select * from kebun_5hargaangkut where left(blok,4) in (" . $tanya . ") order by blok,pkstujuan,jenisvhc,nospk,tanggalberlaku", $unit) as $r) {
+				$set[$r['blok'] . '|' . $r['pkstujuan'] . '|' . $r['jenisvhc'] . '|' . $r['nospk']][$r['tanggalberlaku']][$r['jenis'] . '_' . $r['tujuan']] = $r;
+			}
+			$punya = array();
+			foreach ($set as $k => $tgl) {
+				list($i, $pks, $vhc, $spk) = explode('|', $k);
+				$punya[$i] = true;
+				$akhir = end($tgl);
+				$tglakhir = key($tgl);
+				$lama = array('tanggalberlaku' => $tglakhir);
+				$keg = array();
+				$posting = '1';
+				foreach (ups_angkut_kolom() as $kol => $n) {
+					$lama[$kol] = isset($akhir[$kol]) ? (float)$akhir[$kol]['harga'] : 0;
+					if (isset($akhir[$kol])) {
+						$keg[$kol] = $akhir[$kol]['kodekeg'];
+						if ($akhir[$kol]['posting'] != '1') {
+							$posting = $akhir[$kol]['posting'];
+						}
+					}
+				}
+				$b = isset($blok[$i]) ? $blok[$i] : array('tt' => array(), 'ha' => 0);
+				$hasil[$k] = array('id' => array(substr($i, 0, 4), substr($i, 0, 6), $i, implode(', ', $b['tt']), round($b['ha'], 2), $pks, $vhc, $spk, ups_angkut_keg($keg, 'angkut'), ups_angkut_keg($keg, 'muat')), 'lama' => $lama, 'keg' => $keg, 'tanggal' => $tgl, 'ada' => true, 'tampil' => true, 'kosong' => false,
+					'catatan' => $posting == '1' ? '' : 'Harga tanggal ' . $tglakhir . ($posting == '9' ? ' sedang diajukan' : ' belum diajukan'));
+			}
+			foreach ($blok as $i => $b) {
+				if (!isset($punya[$i]) and $b['ha'] > 0) {
+					$hasil[$i . '|*'] = array('id' => array(substr($i, 0, 4), substr($i, 0, 6), $i, implode(', ', $b['tt']), round($b['ha'], 2), '', 'GLOBAL', '', '', ''), 'lama' => array(), 'ada' => false, 'tampil' => false, 'kosong' => true, 'catatan' => 'Belum punya harga angkut');
+				}
+			}
+			break;
+
+		case 'TANDAN':
+			$nama = $blok = array();
+			foreach (tup_ambil("select kode,nama from setup_kelaslahan order by kode") as $r) {
+				$nama[$r['kode']] = $r['nama'];
+			}
+			foreach (tup_ambil("select klasifikasitanah,tahuntanam,count(*) as jumlah from setup_blok where left(kodeorg,4) in (" . $tanya . ") and klasifikasitanah<>'' and tahuntanam>0 group by klasifikasitanah,tahuntanam", $unit) as $r) {
+				$blok[strtoupper($r['klasifikasitanah']) . '|' . (int)$r['tahuntanam']] = (int)$r['jumlah'];
+			}
+			$kini = date('Y-m');
+			foreach (tup_ambil("select * from kebun_5tandanhathn order by kodelahan,tahuntanam,periode1") as $r) {
+				$k = strtoupper(trim($r['kodelahan'])) . '|' . (int)$r['tahuntanam'];
+				if (!isset($hasil[$k])) {
+					$hasil[$k] = array('baris' => array(), 'pakai' => false);
+				}
+				$hasil[$k]['baris'][$r['periode1'] . '|' . $r['periode2']] = $r;
+				$hasil[$k]['lama'] = $r; # rentang paling akhir
+				if ($r['periode1'] <= $kini and $r['periode2'] >= $kini) {
+					$hasil[$k]['pakai'] = true;
+				}
+			}
+			foreach ($blok as $k => $n) {
+				if (!isset($hasil[$k])) {
+					$hasil[$k] = array('baris' => array(), 'pakai' => false, 'lama' => array());
+				}
+			}
+			ksort($hasil);
+			foreach ($hasil as $k => $d) {
+				list($kelas, $tt) = explode('|', $k);
+				$n = isset($blok[$k]) ? $blok[$k] : 0;
+				$hasil[$k] = array('id' => array($kelas, isset($nama[$kelas]) ? $nama[$kelas] : '(tidak ada di master kelas lahan)', (float)$tt, $n), 'lama' => $d['lama'], 'baris' => $d['baris'], 'ada' => count($d['baris']) > 0,
+					'tampil' => count($d['baris']) > 0, 'kosong' => (!$d['pakai'] and $n > 0), 'catatan' => $d['pakai'] ? '' : 'Belum ada nilai untuk periode ' . $kini);
+			}
+			break;
 	}
 	return $hasil;
 }
@@ -448,6 +571,31 @@ function ups_kegiatan_muat()
 	return $hasil;
 }
 
+# kolom harga Harga Loading dan Angkut TBS: jenis_tujuan => judul
+function ups_angkut_kolom()
+{
+	$hasil = array();
+	foreach (array('angkut' => 'Angkut', 'muat' => 'Muat') as $j => $nj) {
+		for ($i = 1; $i <= 7; $i++) {
+			$hasil[$j . '_tphpks' . $i] = $nj . ' TPH-PKS ' . $i;
+		}
+	}
+	return $hasil;
+}
+
+# kegiatan yang tampil di template: yang terbanyak dipakai di satu jenis
+function ups_angkut_keg($keg, $jenis)
+{
+	$n = array();
+	foreach ($keg as $k => $v) {
+		if (strpos($k, $jenis . '_') === 0) {
+			$n[$v] = isset($n[$v]) ? $n[$v] + 1 : 1;
+		}
+	}
+	arsort($n);
+	return count($n) > 0 ? (string)key($n) : '';
+}
+
 /* =====================================================================================
  * PERIKSA FILE SETUP
  * Setiap baris: [baris Excel, kunci, aksi BARU/UBAH/SAMA/SALAH, perubahan [[nama, lama, baru]], salah [], perhatian [], tulis [[perintah, tabel, kolom, syarat]]]
@@ -470,8 +618,13 @@ function ups_olah(&$ctx, $berkas, $ext, $jenis)
 	$sheet = tup_baca_xlsx($berkas);
 	$daftar = tup_jenis();
 	$kerja = array();
+	foreach (tup_batas_jenis() as $kode => $x) {
+		if (tup_tolak_jenis($kode) !== '' and (isset($sheet[$daftar[$kode]['sheet']]) or isset($sheet[ups_sheet_baru($kode)]))) {
+			throw new TupException('File berisi sheet ' . $daftar[$kode]['sheet'] . '. ' . $x[1] . ' Hapus sheet itu dari file.');
+		}
+	}
 	foreach ($jenis == 'SEMUA' ? ups_urutan() : array($jenis) as $kode) {
-		if (isset($sheet[$daftar[$kode]['sheet']])) {
+		if (isset($sheet[$daftar[$kode]['sheet']]) or isset($sheet[ups_sheet_baru($kode)])) {
 			$kerja[] = $kode;
 		} else if ($jenis != 'SEMUA') {
 			throw new TupException('Sheet "' . $daftar[$kode]['sheet'] . '" tidak ada di file. Sheet yang ada: ' . implode(', ', array_keys($sheet)) . '.');
@@ -482,13 +635,18 @@ function ups_olah(&$ctx, $berkas, $ext, $jenis)
 	}
 	foreach ($kerja as $kode) {
 		$ctx['hasil'][$kode] = array('BARU' => 0, 'UBAH' => 0, 'SAMA' => 0, 'SALAH' => 0, 'LEWAT' => 0, 'baris' => array());
-		$isi = $sheet[$daftar[$kode]['sheet']];
+		$isi = isset($sheet[$daftar[$kode]['sheet']]) ? $sheet[$daftar[$kode]['sheet']] : null;
 		if ($kode == 'HK') {
 			ups_olah_hk($ctx, $isi);
 		} else if ($kode == 'LEMBUR') {
 			ups_olah_lembur($ctx, $isi);
 		} else {
-			ups_olah_tabel($ctx, $kode, $isi);
+			if ($isi !== null) {
+				ups_olah_tabel($ctx, $kode, $isi, false);
+			}
+			if (isset($sheet[ups_sheet_baru($kode)])) {
+				ups_olah_tabel($ctx, $kode, $sheet[ups_sheet_baru($kode)], true);
+			}
 		}
 	}
 }
@@ -530,28 +688,47 @@ function ups_rapi($teks)
 	return strtolower(preg_replace('/\s+/', ' ', trim($teks)));
 }
 
-function ups_olah_tabel(&$ctx, $kode, $isi)
+# nama sheet Tambah Baru untuk satu setup
+function ups_sheet_baru($kode)
+{
+	$daftar = tup_jenis();
+	return $daftar[$kode]['sheet'] . ' (Baru)';
+}
+
+# kunci yang sudah punya setup: di sheet Ubah Data wajib sudah ada, di sheet Tambah Baru wajib belum ada
+function ups_sudah_ada($kode, $d)
+{
+	if ($d === null) {
+		return false;
+	}
+	return $kode == 'BJR' ? count($d['bjr']) > 0 : !empty($d['ada']);
+}
+
+function ups_olah_tabel(&$ctx, $kode, $isi, $lembarbaru)
 {
 	$t = ups_tabel($kode);
 	$nk = count($t['kunci']);
 	$ni = count($t['isi']);
+	$mulai = $lembarbaru ? $nk : $nk + $ni; # kolom pertama yang diisi
+	$nama_sheet = $lembarbaru ? ups_sheet_baru($kode) : tup_jenis()[$kode]['sheet'];
 	$judul = isset($isi[6]) ? $isi[6] : array();
 	$harap = array();
 	foreach ($t['kunci'] as $i => $k) {
 		$harap[$i] = $k[0];
 	}
 	foreach ($t['isi'] as $i => $f) {
-		$harap[$nk + $i] = $f[1];
-		$harap[$nk + $ni + $i] = $f[1];
+		if (!$lembarbaru) {
+			$harap[$nk + $i] = $f[1];
+		}
+		$harap[$mulai + $i] = $f[1];
 	}
 	foreach ($harap as $i => $nama) {
 		if (!isset($judul[$i]) or ups_rapi($judul[$i]) != ups_rapi($nama)) {
-			$daftar = tup_jenis();
-			throw new TupException('Sheet ' . $daftar[$kode]['sheet'] . ': judul kolom ' . tup_huruf_kolom($i) . ' baris 6 seharusnya "' . $nama . '"' . (isset($judul[$i]) ? ', di file "' . $judul[$i] . '"' : ', di file kosong') . '. Jangan mengubah susunan kolom template.');
+			throw new TupException('Sheet ' . $nama_sheet . ': judul kolom ' . tup_huruf_kolom($i) . ' baris 6 seharusnya "' . $nama . '"' . (isset($judul[$i]) ? ', di file "' . $judul[$i] . '"' : ', di file kosong') . '. Jangan mengubah susunan kolom template.');
 		}
 	}
 	$data = ups_sekarang($ctx, $kode);
-	$master = ($kode == 'TRAKSI' or $kode == 'MUAT') ? ups_master($ctx, $kode, $data) : array();
+	$master = in_array($kode, array('TRAKSI', 'MUAT', 'TANDAN', 'ANGKUT'), true) ? ups_master($ctx, $kode, $data) : array();
 	$dipakai = array();
 	foreach ($isi as $no => $sel) {
 		if ($no < 7) {
@@ -561,16 +738,19 @@ function ups_olah_tabel(&$ctx, $kode, $isi)
 		for ($i = 0; $i < $nk; $i++) {
 			$id[$i] = isset($sel[$i]) ? $sel[$i] : '';
 		}
+		if ($lembarbaru and isset($sel[$mulai + $ni + 1]) and strpos($sel[$mulai + $ni + 1], 'CONTOH') === 0) {
+			continue; # baris contoh di template
+		}
 		$adaisi = false;
 		foreach ($t['isi'] as $i => $f) {
-			$teks = isset($sel[$nk + $ni + $i]) ? $sel[$nk + $ni + $i] : '';
+			$teks = isset($sel[$mulai + $i]) ? $sel[$mulai + $i] : '';
 			if ($teks === '') {
 				continue;
 			}
 			$adaisi = true;
 			list($v, $pesan) = ups_nilai($f, $teks);
 			if ($pesan != '') {
-				$salah[] = $pesan;
+				$salah[] = 'Kolom ' . tup_huruf_kolom($mulai + $i) . ': ' . $pesan;
 			} else {
 				$baru[$f[0]] = $v;
 			}
@@ -582,11 +762,22 @@ function ups_olah_tabel(&$ctx, $kode, $isi)
 		if ($pesan != '') {
 			$salah[] = $pesan;
 		}
-		$b = array('no' => $no, 'kunci' => $sebut, 'aksi' => '', 'salah' => $salah);
+		$b = array('no' => $no, 'kunci' => $sebut, 'aksi' => '', 'salah' => $salah, 'sheet' => $nama_sheet);
+		if ($lembarbaru) {
+			$b['lembar'] = 'Baru';
+		}
 		if (count($salah) == 0) {
+			$ada = ups_sudah_ada($kode, isset($data[$kunci]) ? $data[$kunci] : null);
+			if ($lembarbaru and $ada) {
+				$b['salah'][] = 'Sudah ada di sistem. Ubah lewat sheet ' . tup_jenis()[$kode]['sheet'] . '.';
+			} else if (!$lembarbaru and !$ada and $kode != 'BJR') {
+				$b['salah'][] = 'Belum ada di sistem. Tambahkan lewat sheet ' . ups_sheet_baru($kode) . '.';
+			}
+		}
+		if (count($b['salah']) == 0) {
 			# periode/tanggal berlaku ikut menentukan baris yang sama
 			$ulang = $kunci;
-			foreach (array('periode', 'tahun', 'tanggalberlaku') as $k) {
+			foreach (array('periode', 'tahun', 'tanggalberlaku', 'periode1', 'periode2') as $k) {
 				$ulang .= '|' . (isset($baru[$k]) ? $baru[$k] : '');
 			}
 			if (isset($dipakai[$ulang])) {
@@ -595,7 +786,11 @@ function ups_olah_tabel(&$ctx, $kode, $isi)
 				$dipakai[$ulang] = $no;
 				$d = isset($data[$kunci]) ? $data[$kunci] : null;
 				$olah = 'ups_banding_' . strtolower($kode);
-				$olah($ctx, $t, $b, $kunci, $d, $baru);
+				if ($kode == 'ANGKUT') {
+					ups_banding_angkut($ctx, $t, $b, $kunci, $d, $baru, $id);
+				} else {
+					$olah($ctx, $t, $b, $kunci, $d, $baru);
+				}
 			}
 		}
 		ups_catat($ctx, $kode, $b);
@@ -608,6 +803,21 @@ function ups_master($ctx, $kode, $data)
 	$m = array();
 	if ($kode == 'MUAT') {
 		$m['kegiatan'] = ups_kegiatan_muat();
+	} else if ($kode == 'TANDAN') {
+		foreach (tup_ambil("select kode from setup_kelaslahan") as $r) {
+			$m['kelas'][strtoupper($r['kode'])] = true;
+		}
+	} else if ($kode == 'ANGKUT') { # pilihan sama dengan menu Harga Loading dan Angkut TBS
+		foreach (tup_ambil("select kodeorganisasi as kode from organisasi where tipe='PABRIK' and namaorganisasi not like '%BULKING%' union select distinct b.kodecustomer from pmn_4komoditi a join pmn_4customer b on a.kodecustomer=b.kodecustomer where a.kodebarang='40000003'") as $r) {
+			$m['pks'][strtoupper($r['kode'])] = true;
+		}
+		$m['vhc']['GLOBAL'] = true;
+		foreach (tup_ambil("select jenisvhc from vhc_5jenisvhc") as $r) {
+			$m['vhc'][strtoupper($r['jenisvhc'])] = true;
+		}
+		foreach (tup_ambil("select kodekegiatan from setup_kegiatan where noakun like '611%'") as $r) {
+			$m['kegiatan'][(string)$r['kodekegiatan']] = true;
+		}
 	} else {
 		$unit = array_map('strval', array_keys($ctx['unit']));
 		foreach (tup_ambil("select kodeorganisasi from organisasi where tipe in ('AFDELING','BIBITAN') and induk in (" . tup_tanya($unit) . ")", $unit) as $r) {
@@ -674,6 +884,52 @@ function ups_kunci($ctx, $kode, $id, $data, $m)
 				return array($k, $s, 'Kode Kegiatan ' . $id[3] . ' bukan kegiatan muat TBS.');
 			}
 			return array($k, $s, in_array($hari, array('KERJA', 'LIBUR', 'LIBUR NASIONAL'), true) ? '' : 'Jenis Hari harus KERJA, LIBUR, atau LIBUR NASIONAL.');
+
+		case 'UMP':
+			$k = $unit . '|' . $id[2];
+			$s = $unit . ' tahun ' . $id[2];
+			if (!isset($ctx['unit'][$unit])) {
+				return array($k, $s, 'Unit bukan milik ' . ups_sebut_lingkup($ctx) . '.');
+			}
+			return array($k, $s, preg_match('/^20[0-9]{2}$/', $id[2]) ? '' : 'Tahun harus 4 angka.');
+
+		case 'ANGKUT':
+			$blok = strtoupper($id[2]);
+			$vhc = $id[6] === '' ? 'GLOBAL' : strtoupper($id[6]);
+			$k = $blok . '|' . strtoupper($id[5]) . '|' . $vhc . '|' . $id[7];
+			$s = $blok . ' ' . strtoupper($id[5]) . ' ' . $vhc . ($id[7] === '' ? '' : ' SPK ' . $id[7]);
+			if (isset($data[$k])) {
+				return array($k, $s, '');
+			}
+			$p = array();
+			if (!isset($ctx['unit'][substr($blok, 0, 4)])) {
+				$p[] = 'Induk Blok bukan milik ' . ups_sebut_lingkup($ctx) . '.';
+			} else if (count(tup_ambil("select 1 from setup_blok where indukblok=? limit 1", array($blok))) == 0) {
+				$p[] = 'Induk Blok ' . $blok . ' tidak ada di Setup Blok.';
+			}
+			if (!isset($m['pks'][strtoupper($id[5])])) {
+				$p[] = $id[5] === '' ? 'PKS Tujuan kosong.' : 'PKS Tujuan "' . $id[5] . '" tidak dikenal.';
+			}
+			if (!isset($m['vhc'][$vhc])) {
+				$p[] = 'Jenis Kendaraan "' . $id[6] . '" tidak dikenal.';
+			}
+			return array($k, $s, implode(' ', $p));
+
+		case 'TANDAN':
+			$kelas = strtoupper($id[0]);
+			$tt = $id[2];
+			$k = $kelas . '|' . (is_numeric($tt) ? (int)$tt : $tt);
+			$s = $kelas . ' tahun tanam ' . $tt;
+			if (isset($data[$k])) {
+				return array($k, $s, '');
+			}
+			if (!isset($m['kelas'][$kelas])) {
+				return array($k, $s, 'Kelas Lahan "' . $id[0] . '" tidak ada di master kelas lahan.');
+			}
+			if (!preg_match('/^(19|20)[0-9]{2}$/', $tt)) {
+				return array($k, $s, 'Tahun Tanam harus 4 angka.');
+			}
+			return array($k, $s, '');
 
 		case 'TRAKSI':
 			$divisi = (strtoupper($id[1]) == 'UMUM' or $id[1] === '') ? '' : strtoupper($id[1]);
@@ -956,6 +1212,169 @@ function ups_banding_muat(&$ctx, $t, &$b, $kunci, $d, $baru)
 	ups_cek_periode($ctx, $b, array(array('gaji', substr($divisi, 0, 4), substr($tgl, 0, 7)), array('buku', substr($divisi, 0, 4), substr($tgl, 0, 7))));
 	if (substr($tgl, 8) != '01') {
 		$b['perhatian'][] = 'Berlaku Mulai bukan tanggal 1, premi baru memakainya mulai bulan berikutnya.';
+	}
+}
+
+# UMP disimpan di sdm_5gajipokok komponen 87 tanpa karyawan, sama dengan menu UMP Daerah
+function ups_banding_ump(&$ctx, $t, &$b, $kunci, $d, $baru)
+{
+	if (!isset($baru['jumlah'])) {
+		return;
+	}
+	list($unit, $tahun) = explode('|', $kunci);
+	$syarat = array('tahun' => $tahun, 'karyawanid' => 0, 'idkomponen' => 87, 'kodeorg' => $unit, 'keterangan' => '');
+	if ($d === null or !$d['ada']) {
+		if ($baru['jumlah'] <= 0) {
+			$b['salah'][] = 'UMP harus lebih dari 0.';
+			return;
+		}
+		$b['aksi'] = 'BARU';
+		$b['ubah'][] = array('UMP (Rp per bulan)', '', (float)$baru['jumlah']);
+		$b['tulis'][] = array('insert', 'sdm_5gajipokok', $syarat + array('jumlah' => $baru['jumlah'], 'updateby' => ups_user()));
+	} else {
+		$beda = ups_beda($t, $b, $d['lama'], $baru);
+		if (count($beda) == 0) {
+			return;
+		}
+		$b['aksi'] = 'UBAH';
+		$b['tulis'][] = array('update', 'sdm_5gajipokok', $beda + array('updateby' => ups_user()), $syarat);
+	}
+	ups_cek_periode($ctx, $b, array(array('gajitahun', $unit, $tahun)));
+}
+
+# setiap baris membuat satu set harga dengan tanggal berlaku baru (posting 0), sama dengan simpan di menu
+function ups_banding_angkut(&$ctx, $t, &$b, $kunci, $d, $baru, $id = array())
+{
+	$lama = $d === null ? array() : $d['lama'];
+	if (!isset($baru['tanggalberlaku'])) {
+		$b['salah'][] = 'Berlaku Mulai wajib diisi.';
+		return;
+	}
+	$tgl = $baru['tanggalberlaku'];
+	if ($d !== null and isset($d['tanggal'][$tgl])) {
+		$b['salah'][] = 'Tanggal berlaku ' . $tgl . ' sudah ada di kombinasi ini. Pakai tanggal lain.';
+		return;
+	}
+	list($blok, $pks, $vhc, $spk) = explode('|', $kunci);
+	if (count(tup_ambil("select 1 from kebun_5hargaangkut_additional where blok=? and pkstujuan=? and jenisvhc=? and nospk=? and tglakhir>=? limit 1", array($blok, $pks, $vhc, $spk, $tgl))) > 0) {
+		$b['salah'][] = 'Sudah ada tambahan biaya di tanggal ' . $tgl . ' atau sesudahnya. Pakai tanggal sesudahnya.';
+		return;
+	}
+	if (isset($lama['tanggalberlaku']) and $tgl < $lama['tanggalberlaku']) {
+		$b['perhatian'][] = 'Tanggal berlaku lebih awal dari harga terakhir (' . $lama['tanggalberlaku'] . ').';
+	}
+	if (!isset($ctx['mangkut'])) {
+		$ctx['mangkut'] = ups_master($ctx, 'ANGKUT', array());
+	}
+	$m = $ctx['mangkut'];
+	$kegisi = array('angkut' => isset($id[8]) ? trim($id[8]) : '', 'muat' => isset($id[9]) ? trim($id[9]) : '');
+	$adaharga = false;
+	$sama = true;
+	$tulis = array();
+	$b['ubah'][] = array('Berlaku Mulai', isset($lama['tanggalberlaku']) ? $lama['tanggalberlaku'] : '', $tgl);
+	# satu jenis (angkut/muat) disimpan lengkap TPH-PKS 1-7 termasuk yang 0, sama dengan menu
+	$harga = $pakai = array();
+	foreach (ups_angkut_kolom() as $kol => $nama) {
+		$h = isset($baru[$kol]) ? $baru[$kol] : (isset($lama[$kol]) ? $lama[$kol] : 0);
+		$l = isset($lama[$kol]) ? $lama[$kol] : 0;
+		$harga[$kol] = $h;
+		$jenis = substr($kol, 0, strpos($kol, '_'));
+		if ($h > 0 or ($d !== null and isset($d['keg'][$kol]))) {
+			$pakai[$jenis] = true;
+		}
+		if ($h > 0) {
+			$adaharga = true;
+		}
+		if (!ups_sama($h, $l)) {
+			$sama = false;
+			$b['ubah'][] = array($nama, (float)$l, (float)$h);
+		}
+	}
+	foreach ($harga as $kol => $h) {
+		list($jenis, $tujuan) = explode('_', $kol);
+		if (!isset($pakai[$jenis])) {
+			continue;
+		}
+		# kegiatan: ikut kegiatan lama per kolom kecuali kode kegiatan di file diganti
+		$keg = ($d !== null and isset($d['keg'][$kol]) and $kegisi[$jenis] === $d['id'][$jenis == 'angkut' ? 8 : 9]) ? $d['keg'][$kol] : $kegisi[$jenis];
+		if ($keg === '') {
+			$b['salah'][] = 'Kode Kegiatan ' . ucfirst($jenis) . ' wajib diisi karena ada harga ' . $jenis . '.';
+			return;
+		}
+		if (!isset($m['kegiatan'][$keg])) {
+			$b['salah'][] = 'Kode Kegiatan ' . ucfirst($jenis) . ' ' . $keg . ' bukan kegiatan angkut/muat (akun 611).';
+			return;
+		}
+		$tulis[] = array('insert', 'kebun_5hargaangkut', array('blok' => $blok, 'jenis' => $jenis, 'tujuan' => $tujuan, 'kodekeg' => $keg, 'pkstujuan' => $pks, 'jenisvhc' => $vhc, 'harga' => $h, 'updateby' => ups_user(), 'lastupdate' => date('Y-m-d H:i:s'), 'posting' => 0, 'nopengajuan' => '', 'tanggalberlaku' => $tgl, 'nospk' => $spk));
+	}
+	if (!$adaharga) {
+		$b['salah'][] = 'Belum ada harga yang diisi.';
+		return;
+	}
+	if ($d !== null and $sama) {
+		$b['salah'][] = 'Harga baru sama dengan harga sekarang. Isi harga yang berubah.';
+		return;
+	}
+	$b['aksi'] = 'BARU';
+	$b['tulis'] = $tulis;
+	$b['perhatian'][] = 'Masuk sebagai Belum diajukan. Ajukan lewat menu Harga Loading dan Angkut TBS.';
+	ups_cek_periode($ctx, $b, array(array('buku', substr($blok, 0, 4), substr($tgl, 0, 7))));
+}
+
+# rentang periode per kelas lahan dan tahun tanam tidak boleh bertumpuk, supaya Ambil Kg Timbangan hanya menemukan satu nilai
+function ups_banding_tandan(&$ctx, $t, &$b, $kunci, $d, $baru)
+{
+	$baris = ($d === null) ? array() : $d['baris'];
+	$lama = ($d === null) ? array() : $d['lama'];
+	$v = array();
+	foreach (array('periode1', 'periode2', 'nilai') as $k) {
+		$v[$k] = isset($baru[$k]) ? $baru[$k] : (isset($lama[$k]) ? $lama[$k] : null);
+	}
+	if ($v['periode1'] === null or $v['periode2'] === null or $v['nilai'] === null) {
+		$b['salah'][] = 'Periode Awal, Periode Akhir, dan Tandan per Pokok per Tahun wajib diisi untuk kombinasi baru.';
+		return;
+	}
+	if ($v['periode1'] > $v['periode2']) {
+		$b['salah'][] = 'Periode Awal lebih besar dari Periode Akhir.';
+		return;
+	}
+	list($kelas, $tt) = explode('|', $kunci);
+	$sama = isset($baris[$v['periode1'] . '|' . $v['periode2']]) ? $baris[$v['periode1'] . '|' . $v['periode2']] : null;
+	if ($sama !== null) {
+		if (ups_sama($sama['nilai'], $v['nilai'])) {
+			return;
+		}
+		$b['aksi'] = 'UBAH';
+		$b['kunci'] .= ', periode ' . $v['periode1'] . ' s/d ' . $v['periode2'];
+		$b['ubah'][] = array('Tandan per Pokok per Tahun', (float)$sama['nilai'], (float)$v['nilai']);
+		$b['tulis'][] = array('update', 'kebun_5tandanhathn', array('nilai' => $v['nilai']), array('kodelahan' => $sama['kodelahan'], 'tahuntanam' => $sama['tahuntanam'], 'periode1' => $sama['periode1'], 'periode2' => $sama['periode2']));
+	} else {
+		$lain = isset($ctx['tandan'][$kunci]) ? $ctx['tandan'][$kunci] : array();
+		foreach (array_merge(array_values($baris), $lain) as $r) {
+			if (!($v['periode2'] < $r['periode1'] or $v['periode1'] > $r['periode2'])) {
+				$b['salah'][] = 'Bertumpuk dengan periode ' . $r['periode1'] . ' s/d ' . $r['periode2'] . (isset($r['baru']) ? ' di baris ' . $r['baru'] . ' file ini.' : ' yang sudah ada (nilai ' . (float)$r['nilai'] . '). Ubah rentangnya lewat menu Tandan Pokok/Thn.');
+				return;
+			}
+		}
+		$ctx['tandan'][$kunci][] = array('periode1' => $v['periode1'], 'periode2' => $v['periode2'], 'baru' => $b['no']);
+		$b['aksi'] = 'BARU';
+		$b['ubah'][] = array('Periode', '', $v['periode1'] . ' s/d ' . $v['periode2']);
+		$b['ubah'][] = array('Tandan per Pokok per Tahun', '', (float)$v['nilai']);
+		$b['tulis'][] = array('insert', 'kebun_5tandanhathn', array('periode1' => $v['periode1'], 'periode2' => $v['periode2'], 'kodelahan' => $kelas, 'tahuntanam' => $tt, 'nilai' => $v['nilai']));
+	}
+	# nilai ini dipakai semua unit yang punya blok dengan kelas lahan dan tahun tanam yang sama
+	$kunciperiode = $lainpt = array();
+	foreach (tup_ambil("select distinct left(kodeorg,4) as unit from setup_blok where klasifikasitanah=? and tahuntanam=? order by 1", array($kelas, $tt)) as $r) {
+		$kunciperiode[] = array('buku', $r['unit'], $v['periode1']);
+		if (!isset($ctx['unit'][$r['unit']])) {
+			$lainpt[] = $r['unit'];
+		}
+	}
+	if (count($lainpt) > 0) {
+		$b['perhatian'][] = 'Ikut dipakai unit lain: ' . implode(', ', $lainpt) . '.';
+	}
+	if (count($kunciperiode) > 0) {
+		ups_cek_periode($ctx, $b, $kunciperiode);
 	}
 }
 
@@ -1300,11 +1719,11 @@ function ups_tampil($ctx)
 	$daftar = tup_jenis();
 	$nama = array('BARU' => 'Baru', 'UBAH' => 'Diubah', 'SALAH' => 'Salah', 'LEWAT' => 'Tidak disimpan');
 	if ($n['SALAH'] > 0) {
-		$x = "<div class='upPesan upSalah'><b>" . $n['SALAH'] . " baris salah.</b> Perbaiki di Excel, lalu Preview lagi. Belum ada data yang disimpan.</div>";
+		$x = "<div class='upPesan upSalah'><b>" . $n['SALAH'] . " baris salah.</b> Lihat kolom Letak di Excel dan Keterangan merah di bawah, perbaiki di file, lalu Preview lagi. Belum ada data yang disimpan.</div>";
 	} else if ($n['BARU'] + $n['UBAH'] == 0) {
 		$x = "<div class='upPesan upInfo'><b>Tidak ada perubahan.</b> Isinya sama dengan di sistem, atau barisnya dilewati karena sudah ada.</div>";
 	} else {
-		$x = "<div class='upPesan upBenar'><b>Siap disimpan:</b> " . $n['BARU'] . " baris baru dan " . $n['UBAH'] . " baris diubah. Periksa dulu, lalu klik Simpan.</div>";
+		$x = "<div class='upPesan upBenar'><b>Siap disimpan:</b> " . $n['BARU'] . " baris baru dan " . $n['UBAH'] . " baris diubah. Periksa dulu, lalu klik Simpan di bawah. Bila ternyata keliru setelah disimpan, bisa dibatalkan di tab Riwayat Upload.</div>";
 	}
 	$x .= "<table class=sortable cellspacing=1 cellpadding=4 border=0><thead><tr class=rowheader><td>Jenis Data</td><td align=center>Baru</td><td align=center>Diubah</td><td align=center>Sama</td><td align=center>Salah</td><td align=center>Tidak disimpan</td></tr></thead><tbody>";
 	foreach ($ctx['hasil'] as $kode => $h) {
@@ -1333,7 +1752,7 @@ function ups_tampil($ctx)
 			$urut[$b['aksi']][] = $b;
 		}
 		$baris = array_merge($urut['SALAH'], $urut['LEWAT'], $urut['BARU'], $urut['UBAH']);
-		$x .= "<div class=upJudul>" . tup_h($daftar[$kode]['nama']) . "</div><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><td align=center width=60>Baris File</td><td width=300>Data</td><td align=center width=90>Status</td><td>Sekarang &rarr; Menjadi</td><td>Keterangan</td></tr></thead><tbody>";
+		$x .= "<div class=upJudul>" . tup_h($daftar[$kode]['nama']) . "</div><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><td width=150>Letak di Excel</td><td width=300>Data</td><td align=center width=90>Status</td><td>Sekarang &rarr; Menjadi</td><td>Keterangan</td></tr></thead><tbody>";
 		foreach (array_slice($baris, 0, TUP_MAKS_TAMPIL) as $b) {
 			$ket = array();
 			foreach ($b['salah'] as $p) {
@@ -1342,7 +1761,8 @@ function ups_tampil($ctx)
 			foreach ($b['perhatian'] as $p) {
 				$ket[] = "<span style='color:#9C5700'>" . tup_h($p) . "</span>";
 			}
-			$x .= "<tr class=rowcontent data-aksi=" . $b['aksi'] . "><td align=center>" . ($b['no'] > 0 ? (int)$b['no'] : '') . "</td><td>" . tup_h($b['kunci']) . "</td><td align=center><span class='upTanda up" . $b['aksi'] . "'>" . $nama[$b['aksi']] . "</span></td><td>" . tur_teks_ubah($b['ubah'], $b['aksi']) . "</td><td>" . implode('<br>', $ket) . "</td></tr>";
+			$letak = isset($b['sheet']) ? 'Sheet ' . $b['sheet'] : (isset($daftar[$kode]['sheet']) ? 'Sheet ' . $daftar[$kode]['sheet'] : 'File');
+			$x .= "<tr class=rowcontent data-aksi=" . $b['aksi'] . "><td>" . tup_h($letak) . ($b['no'] > 0 ? '<br><b>baris ' . (int)$b['no'] . '</b>' : '') . "</td><td>" . tup_h($b['kunci']) . "</td><td align=center><span class='upTanda up" . $b['aksi'] . "'>" . $nama[$b['aksi']] . "</span></td><td>" . tur_teks_ubah($b['ubah'], $b['aksi']) . "</td><td>" . implode('<br>', $ket) . "</td></tr>";
 		}
 		$x .= "</tbody></table>";
 		if (count($baris) > TUP_MAKS_TAMPIL) {
@@ -1603,12 +2023,17 @@ function ups_tulis_ptkp($ctx, &$b, $r, &$m)
 /* =====================================================================================
  * TEMPLATE
  * ===================================================================================== */
-function ups_template($ctx, $kerja, $kosong)
+function ups_template($ctx, $kerja)
 {
 	$daftar = tup_jenis();
 	$lembar = array();
 	foreach ($kerja as $kode) {
-		$lembar[] = $kode == 'HK' ? ups_tpl_hk($ctx) : ($kode == 'LEMBUR' ? ups_tpl_lembur($ctx) : ups_tpl_tabel($ctx, $kode, $kosong));
+		if ($kode == 'HK' or $kode == 'LEMBUR') {
+			$lembar[] = $kode == 'HK' ? ups_tpl_hk($ctx) : ups_tpl_lembur($ctx);
+		} else {
+			$lembar[] = ups_tpl_tabel($ctx, $kode, false);
+			$lembar[] = ups_tpl_tabel($ctx, $kode, true);
+		}
 	}
 	$lingkup = $ctx['satu'] != '' ? $ctx['satu'] : 'PT ' . $ctx['pt'];
 	$p = array(
@@ -1616,14 +2041,14 @@ function ups_template($ctx, $kerja, $kosong)
 		2 => array(array('Diunduh ' . date('d-m-Y H:i') . '. Upload lewat Administrator > Tools > Upload.', 'ket')),
 		4 => array(array('Langkah', 'hkunci'), array('Yang dilakukan', 'hkunci')),
 		5 => array(array('1', 'kunci'), array('Buka sheet datanya, lalu cari baris yang mau diisi.', 'catat')),
-		6 => array(array('2', 'kunci'), array($kosong ? 'Isi semua kolom kuning di baris itu.' : 'Isi kolom kuning yang berubah saja. Sisanya biarkan kosong.', 'catat')),
+		6 => array(array('2', 'kunci'), array('Mengubah data yang sudah ada: pakai sheet tanpa tanda (Baru), isi kolom kuning yang berubah saja. Menambah data baru: pakai sheet bertanda (Baru), isi kode dan semua kolom kuning.', 'catat')),
 		7 => array(array('3', 'kunci'), array('Simpan file, lalu pilih file ini di menu Upload.', 'catat')),
 		8 => array(array('4', 'kunci'), array('Klik Preview. Baris yang salah ditunjukkan nomor baris dan alasannya.', 'catat')),
 		9 => array(array('5', 'kunci'), array('Kalau sudah benar, klik Simpan. Sebelum itu tidak ada data yang berubah.', 'catat')),
 		11 => array(array('Warna', 'hkunci'), array('Artinya', 'hkunci')),
 		12 => array(array('Kuning', 'barut'), array('Diisi. Klik selnya untuk melihat petunjuk atau daftar pilihan.', 'catat')),
 		13 => array(array('Abu-abu', 'lamat'), array('Nilai di sistem sekarang. Hanya untuk dibaca.', 'catat')),
-		14 => array(array('Putih', 'kunci'), array('Kode dan nama. Jangan diubah, kecuali di baris kosong paling bawah untuk menambah data.', 'catat')),
+		14 => array(array('Putih', 'kunci'), array('Kode dan nama data yang sudah ada. Jangan diubah. Kode data baru diisi di sheet (Baru).', 'catat')),
 		16 => array(array('Isi sel', 'hkunci'), array('Hasilnya', 'hkunci')),
 		17 => array(array('(kosong)', 'kunci'), array('Nilai tetap seperti sekarang.', 'catat')),
 		18 => array(array('0', 'kunci'), array('Nilai diubah menjadi 0.', 'catat')),
@@ -1631,7 +2056,7 @@ function ups_template($ctx, $kerja, $kosong)
 	);
 	$no = 21;
 	foreach ($kerja as $kode) {
-		$p[$no++] = array(array($daftar[$kode]['sheet'], 'catat'), array($daftar[$kode]['menu'], 'catat'), array($daftar[$kode]['cara'], 'catat'), array(implode(' ', $daftar[$kode]['catatan']), 'catat'));
+		$p[$no++] = array(array($daftar[$kode]['sheet'] . (($kode == 'HK' or $kode == 'LEMBUR') ? '' : ' dan ' . ups_sheet_baru($kode)), 'catat'), array($daftar[$kode]['menu'], 'catat'), array($daftar[$kode]['cara'], 'catat'), array(implode(' ', $daftar[$kode]['catatan']), 'catat'));
 	}
 	if (in_array('AREAL', $kerja, true)) {
 		$t = ups_tabel('AREAL');
@@ -1643,23 +2068,28 @@ function ups_template($ctx, $kerja, $kosong)
 	}
 	array_unshift($lembar, array('nama' => 'Petunjuk', 'baris' => $p, 'lebar' => array(24, 85, 95, 130)));
 	$nama = count($kerja) > 1 ? 'Semua_Setup' : $daftar[$kerja[0]]['sheet'];
-	tup_kirim_xlsx($lembar, 'Template_' . $nama . '_' . ($ctx['satu'] != '' ? $ctx['satu'] : $ctx['pt']) . ($kosong ? '_Data_Awal' : '') . '_' . date('Ymd') . '.xlsx');
+	tup_kirim_xlsx($lembar, 'Template_' . $nama . '_' . ($ctx['satu'] != '' ? $ctx['satu'] : $ctx['pt']) . '_' . date('Ymd') . '.xlsx');
 }
 
-function ups_tpl_tabel($ctx, $kode, $kosong)
+# $lembarbaru: sheet Tambah Baru (kode + kolom isian saja), selain itu sheet Ubah Data (sekarang + diubah jadi)
+function ups_tpl_tabel($ctx, $kode, $lembarbaru)
 {
 	$daftar = tup_jenis();
 	$t = ups_tabel($kode);
 	$nk = count($t['kunci']);
 	$ni = count($t['isi']);
-	$akhirkol = $nk + $ni * 2;
+	$mulai = $lembarbaru ? $nk : $nk + $ni; # kolom isian pertama
+	$akhirkol = $mulai + $ni;
+	$wajib = array('AREAL' => array(3), 'BJR' => array(3), 'TRAKSI' => array(0, 1, 2, 4, 7, 8, 9), 'PANEN' => array(2, 5), 'MUAT' => array(1, 3, 5), 'TANDAN' => array(0, 2), 'ANGKUT' => array(2, 5, 6, 8), 'UMP' => array(0, 2));
+	$kosongan = $lembarbaru ? $t['tambah'] : ($kode == 'BJR' ? 30 : 0);
 	$b5 = $b6 = $lebar = array();
 	foreach ($t['kunci'] as $i => $k) {
-		$b5[] = array($i == 0 ? 'DATA SETUP' : '', 'hkunci');
+		$b5[] = array($i == 0 ? ($lembarbaru ? 'DATA BARU' : 'DATA SETUP') : '', 'hkunci');
 		$b6[] = array($k[0], 'hkunci');
 		$lebar[] = $k[1] + 2;
 	}
-	foreach (array('SEKARANG DI SISTEM' => 'hlama', 'DIUBAH JADI (isi yang berubah saja)' => 'hbaru') as $judul => $g) {
+	$kelompok = $lembarbaru ? array('DIISI' => 'hbaru') : array('SEKARANG DI SISTEM' => 'hlama', 'DIUBAH JADI (isi yang berubah saja)' => 'hbaru');
+	foreach ($kelompok as $judul => $g) {
 		foreach ($t['isi'] as $i => $f) {
 			$b5[] = array($i == 0 ? $judul : '', $g);
 			$b6[] = array($f[1], $g);
@@ -1668,37 +2098,66 @@ function ups_tpl_tabel($ctx, $kode, $kosong)
 	}
 	$b5[] = array('KETERANGAN', 'hkunci');
 	$b5[] = array('', 'hkunci');
-	$b6[] = array('Berubah?', 'hkunci');
+	$b6[] = array('Diisi?', 'hkunci');
 	$b6[] = array('Catatan', 'hkunci');
 	$lebar[] = 10;
 	$lebar[] = 40;
-	$baris = array(1 => array(array($daftar[$kode]['nama'] . ' ' . ($ctx['satu'] != '' ? $ctx['satu'] : 'PT ' . $ctx['pt']), 'judul')), 2 => array(array('Menu ' . $daftar[$kode]['menu'] . '. ' . $t['ket'], 'ket')), 3 => array(array($kosong ? 'Data awal: yang tampil hanya yang belum punya setup.' : 'Setup per ' . date('d-m-Y') . '.', 'ket')), 5 => $b5, 6 => $b6);
+	$lingkup = $ctx['satu'] != '' ? $ctx['satu'] : 'PT ' . $ctx['pt'];
+	if ($lembarbaru) {
+		$ket3 = 'TAMBAH BARU: hanya untuk data yang belum ada di sistem. Kolom kode berwarna kuning wajib diisi, baris abu-abu CONTOH tidak ikut disimpan. Mengubah data yang sudah ada lewat sheet ' . $daftar[$kode]['sheet'] . '.';
+	} else {
+		$ket3 = 'UBAH DATA: setup per ' . date('d-m-Y') . '. Isi kolom kuning yang berubah saja. Data baru lewat sheet ' . ups_sheet_baru($kode) . '.';
+	}
+	$baris = array(1 => array(array($daftar[$kode]['nama'] . ($lembarbaru ? ' (Tambah Baru) ' : ' (Ubah Data) ') . $lingkup, 'judul')), 2 => array(array('Menu ' . $daftar[$kode]['menu'] . '. ' . $t['ket'], 'ket')), 3 => array(array($ket3, 'tebal')), 5 => $b5, 6 => $b6);
 	$no = 7;
-	$a = tup_huruf_kolom($nk + $ni);
+	$a = tup_huruf_kolom($mulai);
 	$z = tup_huruf_kolom($akhirkol - 1);
 	$isi = array();
+	$contoh = null;
 	foreach (ups_sekarang($ctx, $kode) as $d) {
-		if ($kosong ? $d['kosong'] : $d['tampil']) {
+		$ada = ups_sudah_ada($kode, $d);
+		if ($contoh === null and $d['tampil'] and count($d['lama']) > 0) {
+			$contoh = $d;
+		}
+		if ($lembarbaru ? ($d['kosong'] and !$ada) : $d['tampil']) {
 			$isi[] = $d;
 		}
 	}
-	for ($i = 0; $i < $t['tambah']; $i++) {
-		$isi[] = array('id' => array_fill(0, $nk, ''), 'lama' => array(), 'catatan' => '');
+	if ($lembarbaru and $kosongan > 0 and $contoh !== null) {
+		$x = array();
+		foreach ($contoh['id'] as $v) {
+			$x[] = array($v, 'lamat');
+		}
+		foreach ($t['isi'] as $f) {
+			$v = ups_label($f, isset($contoh['lama'][$f[0]]) ? $contoh['lama'][$f[0]] : null);
+			$x[] = array($v, is_float($v) ? 'lama' : 'lamat');
+		}
+		$x[] = array('', 'catat');
+		$x[] = array('CONTOH, tidak ikut disimpan', 'catat');
+		$baris[$no++] = $x;
+	}
+	if ($lembarbaru and count($isi) == 0 and $kosongan == 0) {
+		$baris[$no++] = array(array($kode == 'AREAL' ? 'Semua blok di Struktur Organisasi sudah punya setup. Blok baru dibuat dulu di Struktur Organisasi, lalu unduh template lagi.' : 'Semua induk blok yang punya luas TM sudah punya basis. Induk blok baru muncul di sini setelah bloknya TM.', 'tebal'));
+	}
+	for ($i = 0; $i < $kosongan; $i++) {
+		$isi[] = array('id' => array_fill(0, $nk, ''), 'lama' => array(), 'catatan' => '', 'kosongan' => true);
 	}
 	foreach ($isi as $d) {
 		$x = array();
-		foreach ($d['id'] as $v) {
-			$x[] = array($v, 'kunci');
+		foreach ($d['id'] as $i => $v) {
+			$x[] = array($v, ((isset($d['kosongan']) or ($lembarbaru and $v === '')) and in_array($i, $wajib[$kode], true)) ? 'barut' : 'kunci');
 		}
-		foreach ($t['isi'] as $f) {
-			$v = ups_label($f, isset($d['lama'][$f[0]]) ? $d['lama'][$f[0]] : null);
-			$x[] = array($v, is_float($v) ? 'lama' : 'lamat');
+		if (!$lembarbaru) {
+			foreach ($t['isi'] as $f) {
+				$v = ups_label($f, isset($d['lama'][$f[0]]) ? $d['lama'][$f[0]] : null);
+				$x[] = array($v, is_float($v) ? 'lama' : 'lamat');
+			}
 		}
 		foreach ($t['isi'] as $f) {
 			$x[] = array('', ($f[2] == 'periode' or $f[2] == 'tanggal' or $f[2] == 'pilih') ? 'barut' : 'baru');
 		}
 		$x[] = array('=IF(COUNTA(' . $a . $no . ':' . $z . $no . ')>0,"Ya","")', 'catat');
-		$x[] = array($d['catatan'], 'catat');
+		$x[] = array(isset($d['kosongan']) ? ($lembarbaru ? '' : 'Blok lain: cukup isi Kode Blok') : $d['catatan'], 'catat');
 		$baris[$no++] = $x;
 	}
 	$akhir = max(7, $no - 1);
@@ -1710,9 +2169,9 @@ function ups_tpl_tabel($ctx, $kode, $kosong)
 		}
 	};
 	foreach ($t['isi'] as $i => $f) {
-		$h = tup_huruf_kolom($nk + $ni + $i);
+		$h = tup_huruf_kolom($mulai + $i);
 		$daftarisi = ($f[2] == 'pilih' and strlen(implode(',', $f[3])) <= 250) ? array_values($f[3]) : array();
-		$pilihan[] = array($h . '7:' . $h . $akhir, $daftarisi, $f[1], ups_bantuan($f));
+		$pilihan[] = array($h . '7:' . $h . $akhir, $daftarisi, $f[1], ups_bantuan($f, $lembarbaru));
 	}
 	if ($kode == 'TRAKSI') {
 		$tambah(7, array('KERJA', 'LIBUR'));
@@ -1720,18 +2179,34 @@ function ups_tpl_tabel($ctx, $kode, $kosong)
 		$tambah(9, array_values(ups_posisi()));
 	}
 	if ($kode == 'MUAT') {
+		$tambah(3, array_map('strval', array_keys(ups_kegiatan_muat())));
 		$tambah(5, array('KERJA', 'LIBUR', 'LIBUR NASIONAL'));
 	}
-	$g = array('A5:' . tup_huruf_kolom($nk - 1) . '5', tup_huruf_kolom($nk) . '5:' . tup_huruf_kolom($nk + $ni - 1) . '5', $a . '5:' . $z . '5', tup_huruf_kolom($akhirkol) . '5:' . tup_huruf_kolom($akhirkol + 1) . '5');
-	$beku = array('AREAL' => 'E7', 'BJR' => 'E7', 'TRAKSI' => 'G7', 'PANEN' => 'D7', 'MUAT' => 'F7');
-	return array('nama' => $daftar[$kode]['sheet'], 'baris' => $baris, 'lebar' => $lebar, 'beku' => $beku[$kode], 'saring' => 'A6:' . tup_huruf_kolom($akhirkol + 1) . $akhir, 'gabung' => $g, 'pilihan' => $pilihan, 'tinggi' => array(6 => 42));
+	if ($kode == 'TANDAN') {
+		$m = ups_master($ctx, 'TANDAN', array());
+		$tambah(0, array_keys($m['kelas']));
+	}
+	if ($kode == 'UMP') {
+		$tambah(0, array_map('strval', array_keys($ctx['unit'])));
+	}
+	if ($kode == 'ANGKUT') {
+		$m = ups_master($ctx, 'ANGKUT', array());
+		$tambah(5, array_map('strval', array_keys($m['pks'])));
+		$tambah(6, array_map('strval', array_keys($m['vhc'])));
+	}
+	$g = array('A5:' . tup_huruf_kolom($nk - 1) . '5', tup_huruf_kolom($nk) . '5:' . tup_huruf_kolom($nk + $ni - 1) . '5', tup_huruf_kolom($akhirkol) . '5:' . tup_huruf_kolom($akhirkol + 1) . '5');
+	if (!$lembarbaru) {
+		$g[] = $a . '5:' . $z . '5';
+	}
+	$beku = array('AREAL' => 'E7', 'BJR' => 'E7', 'TRAKSI' => 'G7', 'PANEN' => 'D7', 'MUAT' => 'F7', 'TANDAN' => 'E7', 'ANGKUT' => 'D7', 'UMP' => 'D7');
+	return array('nama' => $lembarbaru ? ups_sheet_baru($kode) : $daftar[$kode]['sheet'], 'baris' => $baris, 'lebar' => $lebar, 'beku' => $beku[$kode], 'saring' => 'A6:' . tup_huruf_kolom($akhirkol + 1) . $akhir, 'gabung' => $g, 'pilihan' => $pilihan, 'tinggi' => array(6 => 42));
 }
 
 # petunjuk singkat satu kolom kuning
-function ups_bantuan($f)
+function ups_bantuan($f, $lembarbaru = false)
 {
 	$contoh = array('pilih' => 'Pilih dari daftar.', 'periode' => 'Tulis tahun-bulan. Contoh: ' . date('Y-m') . '.', 'tanggal' => 'Tulis tahun-bulan-tanggal. Contoh: ' . date('Y-m-01') . '.', 'bulat' => 'Isi angka bulat.', 'angka' => 'Isi angka saja, tanpa Rp atau satuan.');
-	return $contoh[$f[2]] . ' Kosongkan bila tidak berubah.';
+	return $contoh[$f[2]] . ($lembarbaru ? '' : ' Kosongkan bila tidak berubah.');
 }
 
 function ups_tpl_lembur($ctx)

@@ -258,6 +258,11 @@ function tur_terkunci($k)
 				$x = 'Payroll ' . $k[1] . ' periode ' . $k[2] . ' sudah diproses.';
 			}
 			break;
+		case 'gajitahun': # nilai setahun (UMP): tidak boleh ada payroll yang sudah diproses di tahun itu
+			if ($ada("select 1 from sdm_5periodegaji where kodeorg=? and periode like ? and sudahproses=1", array($k[1], $k[2] . '-%'))) {
+				$x = 'Payroll ' . $k[1] . ' tahun ' . $k[2] . ' sudah ada yang diproses.';
+			}
+			break;
 		case 'gajikary':
 			if ($ada("select 1 from sdm_gaji where karyawanid=? and periodegaji=?", array($k[1], $k[2]))) {
 				$x = 'Payroll karyawan ini periode ' . $k[2] . ' sudah diproses.';

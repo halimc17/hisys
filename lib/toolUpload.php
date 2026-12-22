@@ -23,6 +23,47 @@ function tup_boleh()
 	return isset($_SESSION['empl']['bagian']) and ($_SESSION['empl']['bagian'] == 'IT' or $_SESSION['empl']['bagian'] == 'BOD');
 }
 
+# hak buka menu dari Pengaturan Akses, sama dengan master_mainMenu: security off = semua, detail = tabel auth, selain itu access_level
+function tup_akses_menu($action)
+{
+	if (isset($_SESSION['security']) and $_SESSION['security'] == 'off') {
+		return true;
+	}
+	$menu = tup_ambil("select id,access_level from menu where action=? and hide=0", array($action));
+	if (isset($_SESSION['access_type']) and $_SESSION['access_type'] == 'detail') {
+		$punya = array_map('trim', explode(',', isset($_SESSION['allpriv']) ? (string)$_SESSION['allpriv'] : ''));
+		foreach ($menu as $m) {
+			if (in_array((string)$m['id'], $punya, true)) {
+				return true;
+			}
+		}
+		return false;
+	}
+	$level = isset($_SESSION['standard']['access_level']) ? (int)$_SESSION['standard']['access_level'] : 0;
+	foreach ($menu as $m) {
+		if ((int)$m['access_level'] >= $level) {
+			return true;
+		}
+	}
+	return false;
+}
+
+# jenis upload yang dibatasi lebih ketat: kode => [action menu yang wajib bisa dibuka, alasan]
+function tup_batas_jenis()
+{
+	return array('TANDAN' => array('kebun_5tandanhathn', 'Upload Tandan per Pokok hanya untuk user yang punya akses menu Kebun > Setup > Tandan Pokok/Thn, karena nilainya dipakai semua PT.'));
+}
+
+# '' = boleh, selain itu alasan ditolak
+function tup_tolak_jenis($kode)
+{
+	$batas = tup_batas_jenis();
+	if (!isset($batas[$kode]) or tup_akses_menu($batas[$kode][0])) {
+		return '';
+	}
+	return $batas[$kode][1];
+}
+
 function tup_h($teks)
 {
 	return htmlspecialchars(tup_utf($teks), ENT_QUOTES, 'UTF-8');
@@ -68,35 +109,42 @@ function tup_jenis()
 			'grup' => 'Setup', 'nama' => 'Areal Statement (Setup Blok)', 'sheet' => 'Areal Statement', 'menu' => 'Setup Blok',
 			'ringkas' => 'Tahun tanam, luas, jumlah pokok, status, mulai panen, kelas lahan, dan rincian areal per blok.',
 			'kunci' => 'Kode Blok',
-			'cara' => 'Blok yang belum punya setup ditambahkan. Dengan pilihan Ubah, blok yang sudah punya setup diubah hanya di kolom yang diisi.',
+			'cara' => 'Sheet Areal Statement (Baru) menambah setup blok yang belum ada. Sheet Areal Statement mengubah blok yang sudah ada, hanya di kolom yang diisi.',
 			'catatan' => array('Kode blok harus sudah ada di Struktur Organisasi.', 'Blok baru wajib diisi: Tahun Tanam, Luas Produktif, Jumlah Pokok, Status Blok, Inti / Plasma, Basis Buah.')
 		),
 		'BJR' => array(
 			'grup' => 'Setup', 'nama' => 'BJR dan Blok TBM ke TM', 'sheet' => 'BJR TBM ke TM', 'menu' => 'Kebun > Setup > BJR (Berat Janjang Sample)',
 			'ringkas' => 'BJR per blok per periode, sekaligus mengubah status blok TBM menjadi TM dan bulan mulai panennya.',
 			'kunci' => 'Kode Blok + Periode BJR',
-			'cara' => 'Periode yang belum ada ditambahkan. Dengan pilihan Ubah, BJR di periode yang sama dan status blok ikut diubah.',
+			'cara' => 'Sheet BJR TBM ke TM (Baru) untuk blok yang belum punya BJR. Sheet BJR TBM ke TM untuk blok yang sudah ada: periode baru ditambahkan, periode yang sama dan status blok diubah.',
 			'catatan' => array('BJR dan Periode BJR diisi berpasangan.', 'Blok harus sudah punya Setup Blok.', 'Ditolak bila periode BJR sudah tutup buku atau payroll-nya sudah diproses.')
 		),
 		'HK' => array(
 			'grup' => 'Setup', 'nama' => 'HK (Hari Kerja Efektif)', 'sheet' => 'HK', 'menu' => 'SDM > Setup > Hari Kerja Efektif',
 			'ringkas' => 'Jumlah hari Minggu dan libur per periode, dan komponen dasar upah harian karyawan Bulanan.',
 			'kunci' => 'PT + Periode',
-			'cara' => 'Periode yang belum ada ditambahkan. Dengan pilihan Ubah, periode yang sudah ada ikut diubah. HKE dihitung sistem.',
+			'cara' => 'Periode yang belum ada ditambahkan, periode yang sudah ada diubah. HKE dihitung sistem.',
 			'catatan' => array('Berlaku untuk satu PT, bukan per unit.', 'Periode yang payroll-nya sudah diproses atau yang HKE-nya sudah dipakai transaksi ditolak.')
 		),
 		'LEMBUR' => array(
 			'grup' => 'Setup', 'nama' => 'Lembur', 'sheet' => 'Lembur', 'menu' => 'Setup > Absensi dan Penggajian > Lembur',
 			'ringkas' => 'Jam yang dibayar untuk setiap jam lembur, menurut jenis hari.',
 			'kunci' => 'Unit + Jenis Hari + Jam Aktual',
-			'cara' => 'Jam yang belum ada ditambahkan ke unit yang dipilih, atau ke semua unit PT bila Unit dikosongkan. Dengan pilihan Ubah, jam yang sudah ada ikut diubah.',
+			'cara' => 'Jam yang belum ada ditambahkan ke unit yang dipilih, atau ke semua unit PT bila Unit dikosongkan. Jam yang sudah ada diubah.',
 			'catatan' => array('Pilih Unit bila perubahan hanya untuk satu unit.', 'Bagian Batas Lembur di sheet belum disimpan, menunya sedang disembunyikan.')
+		),
+		'UMP' => array(
+			'grup' => 'Setup', 'nama' => 'UMP Daerah', 'sheet' => 'UMP Daerah', 'menu' => 'SDM > Setup > UMP Daerah',
+			'ringkas' => 'Upah minimum per unit per tahun. Dipakai proses gaji dan BPJS.',
+			'kunci' => 'Unit + Tahun',
+			'cara' => 'Sheet UMP Daerah (Baru) untuk tahun yang belum ada. Sheet UMP Daerah mengubah nilai tahun yang sudah ada.',
+			'catatan' => array('Satu unit satu nilai per tahun.', 'Ditolak bila payroll unit itu di tahun tersebut sudah ada yang diproses.')
 		),
 		'TRAKSI' => array(
 			'grup' => 'Setup', 'nama' => 'Premi Traksi', 'sheet' => 'Premi Traksi', 'menu' => 'Traksi > Setup > Premi Kegiatan 1',
 			'ringkas' => 'Basis dan premi kegiatan kendaraan dan alat berat.',
 			'kunci' => 'Unit + Divisi + Kendaraan + Kegiatan + Jenis Hari + Jenis Basis + Posisi',
-			'cara' => 'Baris dengan kunci baru ditambahkan. Dengan pilihan Ubah, baris yang sudah ada diubah di kolom yang diisi.',
+			'cara' => 'Sheet Premi Traksi (Baru) menambah kombinasi baru. Sheet Premi Traksi mengubah yang sudah ada di kolom yang diisi.',
 			'catatan' => array('Divisi UMUM berarti berlaku tanpa divisi.', 'Baris baru wajib diisi Premi 1.', 'Setup ini tidak punya tanggal berlaku, jadi langsung dipakai proses premi berikutnya.')
 		),
 		'PANEN' => array(
@@ -107,11 +155,25 @@ function tup_jenis()
 			'catatan' => array('Berlaku Mulai wajib diisi.', 'Belum dipakai proses premi sebelum diajukan dan disetujui di menu Basis Panen (Kg).', 'Periode yang sudah disetujui atau sedang diajukan tidak bisa diganti, pakai periode lain.', 'Ditolak bila periode itu sudah tutup buku atau payroll-nya sudah diproses.')
 		),
 		'MUAT' => array(
-			'grup' => 'Setup', 'nama' => 'Basis Muat (Upah Angkut TBS)', 'sheet' => 'Basis Muat', 'menu' => 'Kebun > Setup > Upah Angkut TBS',
+			'grup' => 'Setup', 'nama' => 'Upah Angkut TBS (Basis Muat, Kebun)', 'sheet' => 'Basis Muat', 'menu' => 'Kebun > Setup > Upah Angkut TBS',
 			'ringkas' => 'Tarif muat TBS Rp/Kg per divisi, kegiatan, dan jenis hari.',
 			'kunci' => 'Divisi + Kegiatan + Jenis Hari + Berlaku Mulai',
-			'cara' => 'Tanggal berlaku baru ditambahkan. Dengan pilihan Ubah, tarif di tanggal yang sama ikut diubah.',
+			'cara' => 'Sheet Basis Muat (Baru) untuk divisi, kegiatan, dan jenis hari yang belum punya tarif. Sheet Basis Muat untuk tarif yang sudah ada: tanggal berlaku baru ditambahkan, tanggal yang sama diubah.',
 			'catatan' => array('Berlaku Mulai wajib diisi, sebaiknya tanggal 1.', 'Ditolak bila periode itu sudah tutup buku atau payroll-nya sudah diproses.', 'Kolom Basis Muat belum disimpan karena sistem belum punya tempatnya.')
+		),
+		'TANDAN' => array(
+			'grup' => 'Setup', 'nama' => 'Tandan per Pokok per Tahun', 'sheet' => 'Tandan per Pokok', 'menu' => 'Kebun > Setup > Tandan Pokok/Thn',
+			'ringkas' => 'Jumlah tandan per pokok per tahun untuk setiap kelas lahan dan tahun tanam. Dipakai menu Ambil Kg Timbangan.',
+			'kunci' => 'Kelas Lahan + Tahun Tanam + Periode Awal + Periode Akhir',
+			'cara' => 'Sheet Tandan per Pokok (Baru) untuk kelas lahan dan tahun tanam yang belum punya nilai. Sheet Tandan per Pokok untuk yang sudah ada: rentang periode baru ditambahkan, rentang yang sama diubah.',
+			'catatan' => array('Setup ini tidak dibedakan per PT, jadi berlaku untuk semua PT yang punya blok dengan kelas lahan dan tahun tanam itu.', 'Rentang periode tidak boleh bertumpuk dengan rentang yang sudah ada.', 'Ditolak bila Periode Awal sudah tutup buku di unit yang memakai nilai itu.')
+		),
+		'ANGKUT' => array(
+			'grup' => 'Setup', 'nama' => 'Harga Loading dan Angkut TBS (Kontrak)', 'sheet' => 'Harga Angkut TBS', 'menu' => 'Kontrak > Setup > Harga Loading dan Angkut TBS',
+			'ringkas' => 'Harga angkut dan muat TBS kontraktor Rp/Kg per induk blok, PKS tujuan, jenis kendaraan, dan No SPK, untuk TPH-PKS 1 sampai 7.',
+			'kunci' => 'Induk Blok + PKS Tujuan + Jenis Kendaraan + No SPK + Berlaku Mulai',
+			'cara' => 'Masuk sebagai harga dengan tanggal berlaku baru dan status Belum diajukan. Sheet Harga Angkut TBS (Baru) untuk kombinasi yang belum punya harga. Di sheet Harga Angkut TBS, harga yang dikosongkan ikut harga sekarang.',
+			'catatan' => array('Berlaku Mulai wajib diisi dan belum boleh ada di kombinasi itu.', 'Setelah disimpan, ajukan lewat menu Harga Loading dan Angkut TBS supaya disetujui.', 'Angkut atau muat yang dipakai disimpan lengkap TPH-PKS 1 sampai 7, yang kosong jadi 0, sama dengan menu.', 'Ditolak bila periode tanggal berlaku sudah tutup buku.')
 		),
 		'GAPOK' => array(
 			'grup' => 'Gaji dan pajak karyawan', 'nama' => 'Gaji Pokok dan Tunjangan', 'menu' => 'SDM > Setup > Gaji Pokok',
@@ -197,7 +259,7 @@ function tup_jenis()
 			'kolom' => tupo_kolom()
 		)
 	) + tum_jenis();
-	foreach (array('AREAL', 'BJR', 'HK', 'LEMBUR', 'TRAKSI', 'PANEN', 'MUAT', 'GAPOK', 'PTKP') as $kode) {
+	foreach (array('AREAL', 'BJR', 'HK', 'LEMBUR', 'UMP', 'TRAKSI', 'PANEN', 'MUAT', 'TANDAN', 'ANGKUT', 'GAPOK', 'PTKP') as $kode) {
 		$simpan[$kode]['ubah'] = 1;
 	}
 	return $simpan;
@@ -225,6 +287,9 @@ function tup_info()
 {
 	$hasil = array();
 	foreach (tup_jenis() as $kode => $j) {
+		if (tup_tolak_jenis($kode) !== '') {
+			continue; # tidak tampil di pilihan
+		}
 		$hasil[$kode] = array('nama' => $j['nama'], 'grup' => $j['grup'], 'menu' => $j['menu'], 'ringkas' => $j['ringkas'], 'cara' => $j['cara'], 'catatan' => $j['catatan'], 'setup' => isset($j['sheet']) ? 1 : 0, 'ubah' => isset($j['ubah']) ? 1 : 0);
 		if (isset($j['sheet'])) {
 			$hasil[$kode]['kunci'] = $j['kunci'];
@@ -239,7 +304,7 @@ function tup_info()
 	$hasil['SEMUA'] = array('nama' => 'Semua setup dalam satu file', 'grup' => 'Setup', 'menu' => '', 'setup' => 1, 'ubah' => 1, 'sheet' => 'sesuai isi file', 'kunci' => 'sesuai sheet',
 		'ringkas' => 'Satu file Excel berisi beberapa sheet setup, misalnya Template Perubahan Setup PPP.',
 		'cara' => 'Sheet yang dikenali diproses sekaligus. Bila satu baris salah, tidak ada yang disimpan.',
-		'catatan' => array('Urutan proses: Areal Statement, BJR, HK, Lembur, Premi Traksi, Basis Panen, Basis Muat.'));
+		'catatan' => array('Urutan proses: Areal Statement, BJR, HK, Lembur, UMP Daerah, Premi Traksi, Basis Panen, Basis Muat, Tandan per Pokok, Harga Angkut TBS.'));
 	return $hasil;
 }
 
