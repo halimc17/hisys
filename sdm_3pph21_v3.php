@@ -98,7 +98,7 @@ echo "<fieldset style='float:left;'>
             <ol>
                 <li>Pastikan gaji sudah diproses dan periode penggajian unit sudah ditutup (periode akuntansi belum ditutup).</li>
                 <li>Pilih Unit, Periode, dan Sistem Gaji, klik <b>Preview</b>, cek hasilnya, lalu klik <b>Proses PPh 21</b>.</li>
-                <li>Khusus PT PPP: PJD masuk otomatis. Penghasilan lain (jasa produksi, dana motivasi) dan PPh 21 yang sudah dilaporkan manual: Unduh Template, isi angka, Upload.</li>
+                <li>Khusus PT PPP: PJD masuk otomatis. Penghasilan lain (jasa produksi, dana motivasi) dan PPh 21 yang sudah dilaporkan manual: Unduh Template, isi angka, Upload (boleh sebelum gaji diproses).</li>
             </ol>
 </div>";
 CLOSE_BOX();

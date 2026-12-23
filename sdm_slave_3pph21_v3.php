@@ -1087,6 +1087,15 @@ function pphPreview($per, $unit, $tipe)
 		return;
 	}
 
+	#PPP: gaji belum diproses, layar tetap dibuka agar panel upload Penghasilan Lain bisa dipakai; hitungan dan tombol Proses PPh 21 belum ada
+	if ($tipe == 'previewawal' && getindukPT($unit) == 'PPP') {
+		$cekGaji = pphAmbilSemua("select count(*) as jmlhrow from " . $dbname . ".sdm_gaji where periodegaji = '" . $per . "' and kodeorg = '" . $unit . "'");
+		if ($cekGaji[0]['jmlhrow'] == 0) {
+			echo pphInfoGajiBelumAda($per, $unit) . "@@VALIDASI@@####0";
+			return;
+		}
+	}
+
 	ob_start();
 	$hitung($per, $unit, 'proses');
 	ob_end_clean();
@@ -2064,6 +2073,14 @@ function pphPreviewInti($per, $unit, $tipe)
 	echo pphBannerStatus($statusPeriode, $per, $unit, $bulan, $catatanSistem) . "@@VALIDASI@@" . $ringkas . $bar . $stream . "####" . $no;
 }
 
+
+/** Keterangan saat gaji periode ini belum diproses (khusus PPP); tanpa kata Error/Warning/Gagal agar tidak dianggap respons gagal */
+function pphInfoGajiBelumAda($per, $unit)
+{
+	return "<div style='margin:8px 2px 10px 2px;padding:8px 16px;background:#fff;border:1px solid #c9d6e2;border-left:5px solid #b42318;border-radius:6px;font-size:13px'>"
+		. "<b>Gaji periode " . htmlspecialchars($per, ENT_QUOTES) . " unit " . htmlspecialchars($unit, ENT_QUOTES) . " belum diproses: PPh 21 belum bisa dihitung dan diproses</b>"
+		. "<div style='margin-top:4px;font-size:12px;color:#555'>Penghasilan Lain &amp; PPh 21 Manual sudah bisa diunggah lewat panel di bawah. Setelah gaji diproses dan periode penggajian ditutup, klik Preview lagi lalu Proses PPh 21.</div></div>";
+}
 
 /** Status tutup buku ringkas (satu baris lencana) di atas hasil perhitungan; tanpa kata Error/Warning/Gagal agar tidak dianggap respons gagal */
 function pphBannerStatus($status, $per, $unit, $bulan, $catatanLain = array())
