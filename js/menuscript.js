@@ -982,11 +982,25 @@ function do_load(dest,menuid){
  }
 }
 
+//tandai menu dari halaman yang dibuka lewat notifikasi, karena tidak lewat do_load
+function tandaiMenuHalaman(dest){
+	var link = document.querySelectorAll("#qm0 a[href*='do_load(']");
+	sessionStorage.menuid = "0";
+	for(var i=0;i<link.length;i++){
+		var isi = link[i].getAttribute('href').split("'"); //do_load('halaman','id menu')
+		if(isi[3] && isi[1].replace('.php','')==dest){
+			sessionStorage.menuid = isi[3];
+			return;
+		}
+	}
+}
+
 function open_notif(dest,supp){
 	dest=dest.replace(".php","");
 	dest=dest.replace(".html","");
 	dest=dest.replace(".phtml","");
 	dest=dest.replace(".php3","");
+	tandaiMenuHalaman(dest);
 	window.location=dest+'.php?xxx='+supp;
 }
 

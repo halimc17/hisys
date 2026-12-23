@@ -1,0 +1,577 @@
+/* Aturan bar atas dan tampilan layar kecil, dipakai semua tema.
+ * Dimuat di OPEN_BODY (lib/nangkoelib.php) setelah CSS tema.
+ * Urutan: bar atas semua layar, bar atas laptop, lalu HP dan tablet, terakhir aturan khusus HP dan khusus tablet.
+ * Batasnya: HP = 768px ke bawah. Tablet = 769px sampai 1024px, atau lebih lebar kalau alat utamanya jari (pointer:coarse),
+ * supaya iPad besar ikut. Laptop = di atas 1024px dengan mouse/touchpad, termasuk laptop yang layarnya bisa disentuh.
+ * !important dipakai karena lebar popup, tab, form, dan bar ditulis langsung (inline) di halaman.
+ */
+
+/* Warna dan ukuran yang dipakai berulang; cukup diubah di sini */
+:root{
+	--menu-latar:#275370;
+	--menu-latar-sub:#1f455e;
+	--menu-garis:#3a6a8a;
+	--menu-aktif:#E8750D;
+	--menu-tekan:#5a86a3;
+	--menu-huruf:#FFFFFF;
+	--bar-garis:#89a1bf;
+	--cari-latar:#9EAEC7;
+	--bar-tinggi-garis:19px;
+	--tinggi-input:34px;
+	--tinggi-bar:36px;
+	--jarak-tepi:12px;
+}
+
+/* ---------- Bar atas, semua layar (master_mainMenu.php) ---------- */
+#barmenu{
+	display:flex;
+	align-items:center;
+	min-height:var(--tinggi-bar);
+	padding:0 6px;
+	box-sizing:border-box;
+}
+#barmenu > .menulinebox{
+	margin:0 !important;
+	padding:0 !important;
+}
+#barmenu > div.menulinebox img{
+	display:block;
+	width:28px !important;
+}
+/* Kanan: kotak shortcut, lonceng, user, keluar (di HTML urutannya terbalik karena float right) */
+#barmenu > ul.menulinebox{
+	display:flex !important;
+	flex:none;
+	flex-direction:row-reverse;
+	align-items:center;
+	order:2;
+	margin-left:auto !important;
+}
+#barmenu > ul.menulinebox > li{
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	float:none;
+	min-width:40px;
+	height:var(--tinggi-bar);
+	padding:0;
+	border:0;
+	box-sizing:border-box;
+}
+#barmenu .useridentifyandlogoutBody, #barmenu .useremailBody{
+	top:calc(50% + var(--tinggi-bar) / 2 - 4px);
+	right:6px;
+}
+
+/* Lonceng dan ikon user di layar sentuh: dibuka dengan ketuk (js/menu_hp.js), bukan :hover */
+@media screen and (pointer: coarse) {
+	#barmenu li:not(.buka) > .useremailBody, #barmenu li:not(.buka) > .useridentifyandlogoutBody{
+		display:none !important;
+	}
+	#barmenu li.buka > .useremailBody, #barmenu li.buka > .useridentifyandlogoutBody{
+		display:block !important;
+	}
+}
+
+/* Menu dari halaman yang sedang dibuka; sama dengan menu.css, supaya tema merah dan abu ikut */
+#qm0 a.active{
+	background:var(--menu-aktif);
+	color:#3e3f40;
+	font-weight:bold;
+	border-radius:3px;
+}
+#qm0 a.active:hover, #qm0 a.active.qmactive{
+	color:#fff;
+}
+
+/* Kotak cari menu (js/cari_menu.js) */
+#kotakcarimenu{
+	display:flex;
+	align-items:center;
+	width:100px;
+	height:24px;
+	margin-right:10px;
+	padding:0 8px;
+	box-sizing:border-box;
+	border-radius:5px;
+	background:var(--cari-latar);
+	color:var(--menu-latar);
+	font-size:12px;
+	cursor:text;
+}
+#kotakcarimenu:focus-within{
+	background:var(--menu-huruf);
+}
+#carimenu{
+	flex:1 1 auto;
+	min-width:0;
+	width:100%;
+	margin:0 0 0 6px;
+	padding:0;
+	border:0;
+	outline:0;
+	box-shadow:none;
+	background:none;
+	color:#000000;
+	font-family:inherit;
+	font-size:12px;
+}
+#carimenu::placeholder{
+	color:var(--menu-latar);
+	opacity:1;
+}
+#hasilcarimenu{
+	position:absolute;
+	top:calc(50% + var(--tinggi-bar) / 2);
+	right:130px;
+	width:340px;
+	max-height:60vh;
+	overflow-y:auto;
+	background:#e8f4f4;
+	border-radius:0 0 5px 5px;
+	box-shadow:0 0 3px rgba(0,0,0,0.5);
+	color:#000000;
+	font-size:12px;
+	text-align:left;
+}
+#hasilcarimenu .barishasil{
+	padding:6px 10px;
+	border-bottom:1px solid #cfdfe6;
+	cursor:pointer;
+}
+#hasilcarimenu .jalurmenu{
+	margin-top:2px;
+	color:#4a6475;
+	font-size:11px;
+}
+#hasilcarimenu .barishasil:hover{
+	background:#d5e8f0;
+}
+#hasilcarimenu .barishasil.pilih{
+	background:#bfd9e8;
+}
+#hasilcarimenu .infohasil{
+	padding:8px 10px;
+}
+
+/* ---------- Logo latar: di tengah area antara bar atas dan baris copyright, semua layar ---------- */
+body div#smallOwl{
+	top:calc(50% + (var(--tinggi-bar) - 20px) / 2);
+	left:50%;
+	transform:translate(-50%, -50%);
+}
+/* Mengecil di layar sempit atau pendek supaya tidak kena kotak halaman utama (255px di kiri) */
+#smallOwl img{
+	display:block;
+	width:min(300px, calc(100vw - 558px), calc((100vh - 90px) * 0.86));
+}
+
+/* ---------- Kotak di halaman utama (master_front.php), semua layar ---------- */
+.notifhome{
+	max-width:255px;
+	margin:var(--jarak-tepi);
+}
+/* Judul kotak di tengah dan sejajar dengan isinya */
+.notifhome .title table{
+	border-collapse:collapse;
+}
+.notifhome .title td{
+	padding:0;
+}
+.notifhome .content > table{
+	padding:5px 7px !important;
+}
+.notifhome .content > table td{
+	vertical-align:top;
+	overflow-wrap:anywhere; /* nama komputer panjang turun baris, tidak keluar kotak */
+}
+.notifhome .content > table td:first-child{
+	white-space:nowrap;
+}
+
+/* ---------- Bar atas dan halaman utama, laptop ---------- */
+@media screen and (min-width: 1024.02px) and (pointer: fine), screen and (min-width: 1024.02px) and (pointer: none) {
+	#barmenu{
+		padding:0 0 0 var(--jarak-tepi);
+	}
+	#barmenu:not(.menuringkas) > #menuhp{
+		order:1;
+		flex:1 1 auto;
+		min-width:0;
+		margin-left:5px !important;
+	}
+	/* flex: judul tetap sebaris walaupun submenunya pernah dibuka di menu garis 3 */
+	#barmenu:not(.menuringkas) #qm0{
+		display:flex;
+		padding:5px 0;
+		border:0;
+	}
+	#barmenu:not(.menuringkas) #qm0 > a.qmparent{
+		margin:0 5px;
+		padding:5px 6px !important;
+		border-left:0;
+	}
+	/* Judul yang disorot digambar ulang oleh menuscript.js di atas judul asli; ukuran dan letaknya disamakan */
+	#barmenu:not(.menuringkas) #qm0 > a > .qmritem{
+		width:100% !important;
+	}
+	#barmenu:not(.menuringkas) #qm0 > a > .qmritem .qmritemcontent{
+		padding:0 0 0 5px;
+	}
+	/* Garis pemisah menu dan ikon: tinggi dan warnanya sama, di tengah jarak antar menu */
+	#barmenu:not(.menuringkas) #qm0 > a.qmparent ~ a.qmparent:before{
+		content:"";
+		position:absolute;
+		left:-5px;
+		top:50%;
+		margin-top:calc(var(--bar-tinggi-garis) / -2);
+	}
+	/* li tidak diberi position:relative supaya popup lonceng dan user tetap menempel ke bar */
+	#barmenu > ul.menulinebox > li:not(:last-child):before{
+		content:"";
+		position:absolute;
+		transform:translateX(-20px);
+	}
+	/* Garis memakai border supaya tebalnya sama di layar dengan skala 125% atau 150% */
+	#barmenu:not(.menuringkas) #qm0 > a.qmparent ~ a.qmparent:before, #barmenu > ul.menulinebox > li:not(:last-child):before{
+		width:0;
+		height:var(--bar-tinggi-garis);
+		border-left:1px solid var(--bar-garis);
+	}
+}
+/* Menu garis 3 di laptop: bar jadi lega, kotak cari dilebarkan */
+@media screen and (min-width: 1024.02px) {
+	#barmenu.menuringkas #kotakcarimenu{
+		width:200px;
+	}
+}
+/* Layar lebar: masih ada tempat kosong di bar, kotak cari dilebarkan */
+@media screen and (min-width: 1700px) {
+	#kotakcarimenu{
+		width:200px;
+	}
+}
+
+/* ---------- Menu garis 3, semua layar ----------
+ * Dipakai di HP dan tablet, dan di laptop kalau judul menu tidak muat sebaris.
+ * Class menuringkas dipasang js/menu_hp.js; belumdiukur = belum diputuskan, jadi menu dan tombol belum digambar */
+#barmenu.belumdiukur #tombolmenuhp, #barmenu.belumdiukur #menuhp{
+	visibility:hidden;
+}
+#barmenu.menuringkas #tombolmenuhp{
+	display:flex !important;
+	align-items:center;
+	justify-content:center;
+	background:none;
+	border:0;
+	color:var(--menu-huruf);
+	font-size:22px;
+	width:34px;
+	height:min(40px, var(--tinggi-bar));
+	padding:0;
+	margin:0 8px 0 0;
+	cursor:pointer;
+}
+#barmenu.menuringkas #menuhp{
+	display:none !important;
+}
+#barmenu.menuringkas #menuhp.buka{
+	display:block !important;
+	position:absolute;
+	top:100%;
+	left:0;
+	width:85%;
+	max-width:340px;
+	max-height:calc(100vh - 90px);
+	overflow-y:auto;
+	-webkit-overflow-scrolling:touch;
+	background:var(--menu-latar);
+	border-top:1px solid var(--menu-garis);
+	box-shadow:4px 6px 12px rgba(0,0,0,0.5);
+}
+#barmenu.menuringkas #menuhp #qm0{
+	padding:0;
+}
+#barmenu.menuringkas #menuhp #qm0 a{
+	display:block !important;
+	float:none !important;
+	width:auto !important;
+	margin:0;
+	padding:12px 14px !important;
+	border:0 !important;
+	border-bottom:1px solid var(--menu-garis) !important;
+	border-radius:0;
+	background:transparent;
+	color:var(--menu-huruf);
+	font-size:14px;
+	white-space:normal;
+	-webkit-tap-highlight-color:transparent;
+}
+/* Sorot hanya untuk mouse; di layar sentuh warnanya menempel setelah jari dilepas */
+@media (pointer: fine) {
+	#barmenu.menuringkas #menuhp #qm0 a:hover{
+		background:var(--menu-tekan);
+	}
+}
+/* Submenu yang sedang terbuka, lalu menu yang sedang ditekan (class tekan dari js/menu_hp.js) */
+#barmenu.menuringkas #menuhp #qm0 a.buka{
+	background:var(--menu-garis);
+	box-shadow:inset 4px 0 0 var(--menu-aktif);
+	font-weight:bold;
+}
+#barmenu.menuringkas #menuhp #qm0 a.active{
+	background:var(--menu-aktif);
+}
+#barmenu.menuringkas #menuhp #qm0 a.tekan{
+	background:var(--menu-tekan);
+}
+#barmenu.menuringkas #menuhp #qm0 a.adasub:after{
+	content:"+";
+	float:right;
+	font-size:18px;
+	line-height:16px;
+}
+#barmenu.menuringkas #menuhp #qm0 a.adasub.buka:after{
+	content:"-";
+}
+#barmenu.menuringkas #menuhp #qm0 a i.arrow, #barmenu.menuringkas #menuhp #qm0 .qmritem, #barmenu.menuringkas #menuhp #qm0 .qmrcorner{
+	display:none !important;
+}
+#barmenu.menuringkas #menuhp #qm0 div.qm_bodychild{
+	display:none;
+	position:static !important;
+	visibility:visible !important;
+	width:auto !important;
+	height:auto !important;
+	margin:0;
+	padding:0 0 0 14px !important;
+	overflow:visible !important;
+	background:var(--menu-latar-sub);
+}
+#barmenu.menuringkas #menuhp #qm0 div.qm_bodychild.buka{
+	display:block;
+}
+#barmenu.menuringkas #tombolmenuhp:focus-visible, #barmenu.menuringkas #menuhp a:focus-visible{
+	outline:2px solid var(--menu-huruf);
+	outline-offset:-2px;
+}
+
+/* ---------- Layar kecil: HP dan tablet ---------- */
+@media screen and (max-width: 1024px), screen and (pointer: coarse) {
+
+	:root{
+		--layar-kecil:1; /* dibaca js/menu_hp.js dan js/panel_hp.js */
+		--tinggi-bar:48px;
+	}
+
+	#barmenu > ul.menulinebox > li i.fa{
+		font-size:18px !important;
+	}
+	/* Jarak antar isi bar sama, 16px; kotak cari mengisi sisa tempat di antara logo dan lonceng */
+	#barmenu > ul.menulinebox{
+		flex:1 1 0;
+		min-width:0;
+	}
+	#barmenu > ul.menulinebox > li{
+		min-width:34px;
+	}
+	/* Gambar user punya ruang kosong di tepinya; diperbesar supaya seukuran lonceng */
+	#barmenu > ul.menulinebox > li > svg{
+		width:30px;
+		height:30px;
+	}
+	#barmenu > ul.menulinebox > li:last-child{
+		flex:1 1 auto;
+		min-width:0;
+		justify-content:flex-end;
+		padding:0 8px 0 16px;
+	}
+	#kotakcarimenu{
+		width:100%;
+		max-width:260px;
+		height:28px;
+		margin-right:0;
+	}
+	#barmenu #kotakcarimenu i.fa{
+		font-size:13px !important;
+	}
+	/* 16px supaya iPhone tidak memperbesar halaman sendiri */
+	#carimenu{
+		font-size:16px;
+	}
+	#carimenu::placeholder{
+		font-size:13px;
+	}
+	#hasilcarimenu{
+		left:6px;
+		right:6px;
+		width:auto;
+		font-size:14px;
+	}
+	#hasilcarimenu .barishasil{
+		padding:10px 12px;
+	}
+	#hasilcarimenu .jalurmenu{
+		font-size:12px;
+	}
+
+	/* Popup showDialog: tidak melebihi layar, isinya digeser di dalam popup */
+	.drag{
+		max-width:calc(100vw - 20px) !important;
+		box-sizing:border-box;
+	}
+	.drag > div{
+		max-width:100%;
+		max-height:calc(100vh - 110px);
+		box-sizing:border-box;
+		overflow:auto !important;
+		-webkit-overflow-scrolling:touch;
+	}
+	.drag > img.closebtn{
+		width:28px;
+		height:28px;
+	}
+
+	/* Select asli yang disembunyikan select2 tidak ikut terpotong kotaknya dan melebarkan halaman; tempelkan ke kiri */
+	.select2-hidden-accessible{
+		left:0 !important;
+	}
+
+	/* Tab (drawTab): judul turun ke baris berikutnya, isi selebar layar */
+	tr.tab{
+		display:flex;
+		flex-wrap:wrap;
+	}
+	tr.tab > td{
+		width:auto !important;
+		padding:10px 12px;
+	}
+	fieldset{
+		max-width:100%;
+		min-width:0;
+		box-sizing:border-box;
+		overflow:auto;
+	}
+
+	/* Input dan tombol: huruf 16px supaya iPhone tidak memperbesar halaman sendiri */
+	.myinputtext, .myinputtextnumber, .myinputtextuppercase, .myinputtextlowercase,
+	select, textarea{
+		font-size:16px;
+		max-width:100%;
+		box-sizing:border-box;
+	}
+	.myinputtext, .myinputtextnumber, .myinputtextuppercase, .myinputtextlowercase,
+	select{
+		height:var(--tinggi-input);
+	}
+	.mybutton{
+		font-size:14px;
+		min-height:var(--tinggi-input);
+		padding:6px 12px;
+	}
+
+	/* Panel ikon dan kotak Cari yang terpotong layar (ditandai js/panel_hp.js):
+	 * ikon di atas, kotak Cari di bawahnya selebar layar, satu baris satu isian */
+	.panelhp, .panelhp > tbody, .panelhp td table:not(.sortable), .panelhp td table:not(.sortable) > tbody{
+		display:block;
+		width:auto !important;
+	}
+	/* turun ke bawah tulisan letak menu yang mengambang di kanan, supaya dapat lebar penuh */
+	.panelhp{
+		clear:both;
+	}
+	.panelhp > tbody > tr{
+		display:flex;
+		flex-wrap:wrap;
+		align-items:flex-start;
+	}
+	.panelhp > tbody > tr > td{
+		flex:1 1 100%;
+		min-width:0 !important;
+		box-sizing:border-box;
+	}
+	.panelhp > tbody > tr > td.selikon{
+		flex:0 0 80px;
+		width:80px !important;
+	}
+	.panelhp > tbody > tr > td > fieldset{
+		width:auto !important;
+		height:auto !important;
+	}
+	.panelhp td:empty{
+		display:none;
+	}
+	.panelhp td table:not(.sortable) > tbody > tr{
+		display:grid;
+		grid-template-columns:minmax(70px, 34%) 8px minmax(0, 1fr);
+		align-items:center;
+	}
+	.panelhp td table:not(.sortable) > tbody > tr > td{
+		width:auto !important;
+		min-width:0 !important;
+		padding:2px !important;
+		text-align:left;
+		overflow-wrap:anywhere;
+	}
+	.panelhp td table:not(.sortable) > tbody > tr > td.penuh{
+		grid-column:1 / -1;
+	}
+	.panelhp td table:not(.sortable) > tbody > tr > td.isian{
+		display:flex;
+		flex-wrap:wrap;
+		align-items:center;
+		gap:4px;
+		grid-column:3;
+	}
+	.panelhp .isian > input:not([type=checkbox]):not([type=radio]):not([type=button]), .panelhp .isian > select, .panelhp .isian > .select2-container{
+		flex:1 1 90px;
+		width:90px !important;
+		min-width:0;
+		height:32px !important;
+	}
+	.panelhp .select2-container .select2-selection--single{
+		height:32px !important;
+	}
+	.panelhp .select2-container .select2-selection--single .select2-selection__rendered{
+		line-height:30px !important;
+	}
+	.panelhp .select2-container .select2-selection--single .select2-selection__arrow{
+		height:30px !important;
+	}
+}
+
+/* ---------- Khusus HP ---------- */
+@media screen and (max-width: 768px) {
+	/* Logo latar tidak membuat halaman melebar */
+	#smallOwl img{
+		width:min(300px, 55vw);
+	}
+	/* Halaman utama: kotak Login History dan Approval selebar layar (sampai 388px dari atas), logo di tengah sisa di bawahnya */
+	body:has(.notifhome) div#smallOwl{
+		top:max(calc(50% + 184px), 458px);
+	}
+	/* Di HP pendek logo mengecil supaya halaman tidak perlu digulir */
+	body:has(.notifhome) #smallOwl img{
+		width:min(300px, 55vw, max(100px, calc((100vh - 418px) * 0.86)));
+	}
+	.notifhome{
+		max-width:none;
+	}
+}
+
+/* ---------- Khusus tablet ---------- */
+@media screen and (min-width: 768.02px) and (max-width: 1024px), screen and (min-width: 768.02px) and (pointer: coarse) {
+	/* Tombol dan ikon di tabel diberi ukuran dan jarak yang cukup untuk disentuh jari */
+	.sortable .mybutton{
+		margin:4px;
+	}
+	.sortable img.resicon, .sortable img.zImgBtn{
+		width:22px;
+		height:22px;
+		margin:4px;
+	}
+	/* Kotak Cari yang disusun ke bawah tidak perlu selebar tablet */
+	.panelhp > tbody > tr > td > fieldset{
+		max-width:560px;
+	}
+}

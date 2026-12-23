@@ -19,10 +19,11 @@ if($theme=='skyblue' || $theme==''){
 }
 
 echo "
-<div style=\"position:sticky;top:0px;background:#275370; z-index:9999;\">
+<div id=\"barmenu\" class=\"menuringkas belumdiukur\" style=\"position:sticky;top:0px;background:#275370; z-index:9999;\">
+<button type='button' id='tombolmenuhp' title='Menu' aria-label='Menu' aria-expanded='false' style='display:none'><i class='fa fa-bars' aria-hidden='true'></i></button>
 <div class='menulinebox' style='margin-top:2.5px;margin-left:10px;cursor:pointer;padding:2px;'><a href='http://owl-plantation.com' target='new'><img src='images/logo.png' style='width:25px;'></a>
 </div>";
-$mainmenuHTML ="<div class='menulinebox'>
+$mainmenuHTML ="<div class='menulinebox' id='menuhp'>
 <ul id=\"qm0\" class=\"qmmc\">
 
 <li><a id=\"menu_home\" class=\"qmparent\" href=\"javascript:do_load('master','home');\">HOME</a></li>
@@ -54,249 +55,40 @@ else{
 }
  
 
-$arrow_location="<i class=\"fa fa-caret-right arrow\" aria-hidden=\"true\"></i>";
+#susun isi submenu dari tabel menu; memanggil dirinya sendiri untuk submenu di bawahnya
+if(!function_exists('isiSubMenu')){
+	function isiSubMenu($owlPDO,$dbname,$cell,$ssq,$parent,$tingkat)
+	{
+		$maxTingkat=7; //batas kedalaman, supaya data menu yang salah induk tidak berputar terus
+		$isi='';
+		$str=$owlPDO->query("select ".$cell." from ".$dbname.".menu where parent=".$parent."  ".$ssq." and hide=0 order by urut");
+		$str->setFetchMode(PDO::FETCH_OBJ);
+		while($bar=$str->fetch())
+		{
+			if($bar->class=='devider'){
+				$isi .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
+			}else if($bar->class=='title'){
+				$isi .= "<li><span class=\"qmtitle\" >".$bar->caption."</span></li>";
+			}else if($bar->type=='parent' && $tingkat<$maxTingkat){
+				$isi .= "<li><a id='menu_".$bar->id."' parentid='".$bar->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar->caption."  <i class=\"fa fa-caret-right arrow\" aria-hidden=\"true\"></i></a>";
+				$isi .= isiSubMenu($owlPDO,$dbname,$cell,$ssq,$bar->id,$tingkat+1);
+				$isi .= "</li>";
+			}else{
+				$isi .= "<li><a id='menu_".$bar->id."' parentid='".$bar->parent."' href=\"javascript:do_load('".$bar->action."','".$bar->id."')\"><i class=\"fa fa-file\" ></i> ".$bar->caption."</a></li>";
+			}
+		}
+		return $isi=='' ? '' : "<ul class=\"qm_bodychild\">".$isi."</ul>";
+	}
+}
+
 $str_m1=$owlPDO->query("select ".$cell." from ".$dbname.".menu  where type='master' ".$ssq."  and hide=0 order by urut");
-$str_m1->setFetchMode(PDO::FETCH_OBJ);		 
+$str_m1->setFetchMode(PDO::FETCH_OBJ);
 while($bar_m1=$str_m1->fetch())
 {
-        $master_id=$bar_m1->id;
-        $mainmenuHTML .= "<li><a id='menu_".$bar_m1->id."' parentid='".$bar_m1->parent."' class=\"qmparent\" href=\"javascript:void(0)\">".strtoupper($bar_m1->caption)."</a>";
-        //=======================================================	
- 
-                $str_m2=$owlPDO->query("select ".$cell." from ".$dbname.".menu where parent=".$master_id."  ".$ssq." and hide=0 order by urut");
-                $str_m2->setFetchMode(PDO::FETCH_OBJ);
-                $count = owlBaris($str_m2);
-                if($count>0)
-                {	
-                        $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                        while($bar_m2=$str_m2->fetch())
-                        {
-                                $master_m2=$bar_m2->id;
-                                if($bar_m2->class=='devider')
-                                  $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                else if($bar_m2->class=='title')  
-                                  $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m2->caption."</span></li>";
-                            else 
-                                        {
-
-                                                if($bar_m2->type=='parent')
-                                                {				
-                                                 $mainmenuHTML .=  "<li><a id='menu_".$bar_m2->id."' parentid='".$bar_m2->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar_m2->caption."  ".$arrow_location."</a>";	
-                                                     //===============================================
-                                                         $str_m3=$owlPDO->query("select ".$cell." from ".$dbname.".menu
-                                                                 where parent=".$master_m2."  ".$ssq."
-                                                                          and hide=0 order by urut");			 	 
-                                                        $str_m3->setFetchMode(PDO::FETCH_OBJ);
-                                                        $count = owlBaris($str_m3);
-                                                        if($count>0)
-                                                        {	
-                                                                $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                                                                while($bar_m3=$str_m3->fetch())
-                                                                {
-                                                                        $master_m3=$bar_m3->id;
-                                                                        if($bar_m3->class=='devider')
-                                                                          $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                                                        else if($bar_m3->class=='title')  
-                                                                          $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m3->caption."</span></li>";
-                                                                    else 
-                                                                                {
-
-                                                                                        if($bar_m3->type=='parent')
-                                                                                        {
-                                                                                        $mainmenuHTML .=  "<li><a id='menu_".$bar_m3->id."' parentid='".$bar_m3->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar_m3->caption."  ".$arrow_location."</a>";	
-                                                                                             //===============================================
-                                                                                                 $str_m4=$owlPDO->query("select ".$cell." from ".$dbname.".menu
-                                                                                                         where parent=".$master_m3."  ".$ssq."
-                                                                                                                  and hide=0 order by urut");
-                                                                                                $str_m4->setFetchMode(PDO::FETCH_OBJ);
-                                                                                                $count = owlBaris($str_m4);
-                                                                                                if($count>0)
-                                                                                                {	
-                                                                                                        $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                                                                                                        while($bar_m4=$str_m4->fetch())
-                                                                                                        {
-                                                                                                                $master_m4=$bar_m4->id;
-                                                                                                                if($bar_m4->class=='devider')
-                                                                                                                  $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                                                                                                else if($bar_m4->class=='title')  
-                                                                                                                  $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m4->caption."</span></li>";
-                                                                                                            else 
-                                                                                                                  {							  	
-                                                                                                                        if($bar_m4->type=='parent')
-                                                                                                                        {
-                                                                                                                        $mainmenuHTML .=  "<li><a id='menu_".$bar_m4->id."' parentid='".$bar_m4->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar_m4->caption."  ".$arrow_location."</a>";	
-                                                                                                                             //===============================================
-                                                                                                                                 $str_m5=$owlPDO->query("select ".$cell." from ".$dbname.".menu
-                                                                                                                                         where parent=".$master_m4."  ".$ssq."
-                                                                                                                                                  and hide=0 order by urut");
-                                                                                                                                $str_m5->setFetchMode(PDO::FETCH_OBJ);
-                                                                                                                                $count = owlBaris($str_m5);
-                                                                                                                                if($count>0)
-                                                                                                                                {	
-                                                                                                                                        $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                                                                                                                                        while($bar_m5=$str_m5->fetch())
-                                                                                                                                        {
-                                                                                                                                                $master_m5=$bar_m5->id;
-                                                                                                                                                if($bar_m5->class=='devider')
-                                                                                                                                                  $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                                                                                                                                else if($bar_m5->class=='title')  
-                                                                                                                                                  $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m5->caption."</span></li>";
-                                                                                                                                            else 
-                                                                                                                                                  {
-                                                                                                                                                                if($bar_m5->type=='parent')
-                                                                                                                                                                {
-                                                                                                                                                                $mainmenuHTML .=  "<li><a id='menu_".$bar_m5->id."' parentid='".$bar_m5->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar_m5->caption."  ".$arrow_location."</a>";	
-                                                                                                                                                                     //===============================================
-                                                                                                                                                                         $str_m6=$owlPDO->query("select ".$cell." from ".$dbname.".menu
-                                                                                                                                                                                 where parent=".$master_m5."   ".$ssq."
-                                                                                                                                                                                          and hide=0 order by urut");
-                                                                                                                                                                        $str_m6->setFetchMode(PDO::FETCH_OBJ);
-                                                                                                                                                                        $count = owlBaris($str_m6);
-                                                                                                                                                                        if($count>0)
-                                                                                                                                                                        {	
-                                                                                                                                                                                $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                                                                                                                                                                                while($bar_m6=$str_m6->fetch())
-                                                                                                                                                                                {
-                                                                                                                                                                                        $master_m6=$bar_m6->id;
-                                                                                                                                                                                        if($bar_m6->class=='devider')
-                                                                                                                                                                                          $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                                                                                                                                                                        else if($bar_m6->class=='title')  
-                                                                                                                                                                                          $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m6->caption."</span></li>";
-                                                                                                                                                                                    else
-                                                                                                                                                                                          {
-                                                                                                                                                                                                if($bar_m6->type=='parent')
-                                                                                                                                                                                                {
-                                                                                                                                                                                                $mainmenuHTML .=  "<li><a id='menu_".$bar_m6->id."' parentid='".$bar_m6->parent."' class=\"qmparent\" href=\"javascript:void(0);\"><i class=\"fa fa-file\" ></i> ".$bar_m6->caption."  ".$arrow_location."</a>";	
-                                                                                                                                                                                                     //===============================================
-                                                                                                                                                                                                         $str_m7=$owlPDO->query("select ".$cell." from ".$dbname.".menu
-                                                                                                                                                                                                                 where parent=".$master_m6."  ".$ssq."
-                                                                                                                                                                                                                          and hide=0 order by urut");
-                                                                                                                                                                                                        $str_m7->setFetchMode(PDO::FETCH_OBJ);
-                                                                                                                                                                                                        $count = owlBaris($str_m7);
-                                                                                                                                                                                                        if($count>0)
-                                                                                                                                                                                                        {	
-                                                                                                                                                                                                                $mainmenuHTML .= "<ul class=\"qm_bodychild\">";
-                                                                                                                                                                                                                while($bar_m7=$str_m7->fetch())
-                                                                                                                                                                                                                {
-                                                                                                                                                                                                                        $master_m7=$bar_m7->id;
-                                                                                                                                                                                                                        if($bar_m7->class=='devider')
-                                                                                                                                                                                                                          $mainmenuHTML .= "<li><span class=\"qmdivider qmdividerx\" ></span></li>";
-                                                                                                                                                                                                                        else if($bar_m7->class=='title')  
-                                                                                                                                                                                                                          $mainmenuHTML .= "<li><span class=\"qmtitle\" >".$bar_m7->caption."</span></li>";
-                                                                                                                                                                                                                    else
-                                                                                                                                                                                                                    {
-                                                                                                                                                                                                                          $mainmenuHTML .=  "<li><a id='menu_".$bar_m7->id."' parentid='".$bar_m7->parent."' href=\"javascript:do_load('".$bar_m7->action."','".$bar_m7->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m7->caption."</a></li>"; 
-                                                                                                                                                                                                                          $menu_jump['id'][]=$bar_m7->id;
-                                                                                                                                                                                                                          $menu_jump['action'][]=$bar_m7->action;
-                                                                                                                                                                                                                          if($_SESSION['language']=='EN'){
-                                                                                                                                                                                                                            $menu_jump['caption'][]=$bar_m7->caption2;
-                                                                                                                                                                                                                          }else{
-                                                                                                                                                                                                                            $menu_jump['caption'][]=$bar_m7->caption;
-                                                                                                                                                                                                                          }
-                                                                                                                                                                                                                    }
-                                                                                                                                                                                                                }
-                                                                                                                                                                                                                $mainmenuHTML .= "</ul>";									
-                                                                                                                                                                                                        }
-                                                                                                                                                                                                         //===============================================
-                                                                                                                                                                                                $mainmenuHTML .=  "</li>";
-                                                                                                                                                                                                }
-                                                                                                                                                                                                else
-                                                                                                                                                                                                {
-                                                                                                                                                                                                 $mainmenuHTML .=  "<li><a id='menu_".$bar_m6->id."' parentid='".$bar_m6->parent."' href=\"javascript:do_load('".$bar_m6->action."','".$bar_m6->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m6->caption."</a></li>";	
-                                                                                                                                                                                                  $menu_jump['id'][]=$bar_m6->id;
-                                                                                                                                                                                                  $menu_jump['action'][]=$bar_m6->action;
-                                                                                                                                                                                                  if($_SESSION['language']=='EN'){
-                                                                                                                                                                                                    $menu_jump['caption'][]=$bar_m6->caption2;
-                                                                                                                                                                                                  }else{
-                                                                                                                                                                                                    $menu_jump['caption'][]=$bar_m6->caption;
-                                                                                                                                                                                                  }
-                                                                                                                                                                                                }
-                                                                                                                                                                                          } 
-                                                                                                                                                                                }
-                                                                                                                                                                                $mainmenuHTML .= "</ul>";									
-                                                                                                                                                                        }                                                                                                                                                                                                                                                                                                                                                  
-                                                                                                                                                                         //===============================================
-                                                                                                                                                                $mainmenuHTML .=  "</li>";
-                                                                                                                                                                }
-                                                                                                                                                                else
-                                                                                                                                                                {
-                                                                                                                                                                   $mainmenuHTML .=  "<li><a id='menu_".$bar_m5->id."' parentid='".$bar_m5->parent."' href=\"javascript:do_load('".$bar_m5->action."','".$bar_m5->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m5->caption."</a></li>";	
-                                                                                                                                                                   $menu_jump['id'][]=$bar_m5->id;
-                                                                                                                                                                   $menu_jump['action'][]=$bar_m5->action;
-                                                                                                                                                                    if($_SESSION['language']=='EN'){
-                                                                                                                                                                      $menu_jump['caption'][]=$bar_m5->caption2;
-                                                                                                                                                                    }else{
-                                                                                                                                                                      $menu_jump['caption'][]=$bar_m5->caption;
-                                                                                                                                                                    }
-                                                                                                                                                                }																			  	
-                                                                                                                                                  }
-
-                                                                                                                                        }
-                                                                                                                                        $mainmenuHTML .= "</ul>";									
-                                                                                                                                }
-                                                                                                                                 //===============================================
-                                                                                                                        $mainmenuHTML .=  "</li>";
-                                                                                                                        }
-                                                                                                                        else
-                                                                                                                        {
-                                                                                                                         $mainmenuHTML .=  "<li><a id='menu_".$bar_m4->id."' parentid='".$bar_m4->parent."' href=\"javascript:do_load('".$bar_m4->action."','".$bar_m4->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m4->caption."</a></li>";	
-                                                                                                                          $menu_jump['id'][]=$bar_m4->id;
-                                                                                                                          $menu_jump['action'][]=$bar_m4->action;
-                                                                                                                          if($_SESSION['language']=='EN'){
-                                                                                                                            $menu_jump['caption'][]=$bar_m4->caption2;
-                                                                                                                          }else{
-                                                                                                                            $menu_jump['caption'][]=$bar_m4->caption;
-                                                                                                                          } 
-                                                                                                                        }
-
-                                                                                                                  }
-
-                                                                                                        }
-                                                                                                        $mainmenuHTML .= "</ul>";									
-                                                                                                }
-                                                                                                 //===============================================
-                                                                                        $mainmenuHTML .=  "</li>";
-                                                                                        }
-                                                                                        else
-                                                                                        {
-                                                                                         $mainmenuHTML .=  "<li><a id='menu_".$bar_m3->id."' parentid='".$bar_m3->parent."' href=\"javascript:do_load('".$bar_m3->action."','".$bar_m3->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m3->caption."</a></li>";	
-                                                                                          $menu_jump['id'][]=$bar_m3->id;
-                                                                                          $menu_jump['action'][]=$bar_m3->action;
-                                                                                          if($_SESSION['language']=='EN'){
-                                                                                            $menu_jump['caption'][]=$bar_m3->caption2;
-                                                                                          }else{
-                                                                                            $menu_jump['caption'][]=$bar_m3->caption;
-                                                                                          }
-                                                                                        }
-
-                                                                                }
-                                                                }
-                                                                $mainmenuHTML .= "</ul>";									
-                                                        }
-                                                         //===============================================
-                                                $mainmenuHTML .=  "</li>";
-
-                                                }
-                                                else
-                                                {
-                                                 $mainmenuHTML .=  "<li><a id='menu_".$bar_m2->id."' parentid='".$bar_m2->parent."' href=\"javascript:do_load('".$bar_m2->action."','".$bar_m2->id."')\"><i class=\"fa fa-file\" ></i> ".$bar_m2->caption."</a></li>";	
-                                                 $menu_jump['id'][]=$bar_m2->id;
-                                                 $menu_jump['action'][]=$bar_m2->action;
-                                                  if($_SESSION['language']=='EN'){
-                                                    $menu_jump['caption'][]=$bar_m2->caption2;
-                                                  }else{
-                                                    $menu_jump['caption'][]=$bar_m2->caption;
-                                                  } 
-                                                }	
-
-                                        }					
-                        }
-                        $mainmenuHTML .= "</ul></li>";
-                }
-        //=========================================================	
-
-       // $mainmenuHTML .= "<li><span class=\"qmdivider qmdividery\"></span></li>";
-}		 		
+	$mainmenuHTML .= "<li><a id='menu_".$bar_m1->id."' parentid='".$bar_m1->parent."' class=\"qmparent\" href=\"javascript:void(0)\">".strtoupper($bar_m1->caption)."</a>";
+	$mainmenuHTML .= isiSubMenu($owlPDO,$dbname,$cell,$ssq,$bar_m1->id,2);
+	$mainmenuHTML .= "</li>";
+}
 $mainmenuHTML .= "
 </ul>
 <!-- Ending Page Content [menu nests within] -->
@@ -529,31 +321,18 @@ echo"
 			</div>
 		</li>
 		  
-		  <li> <input type=select class=myinputtext oninput=jump(this.value,event) list=jump style='width:75px;background-color:#9EAEC7' title='Shortcut to specific menu'></input>
-			 <span class=\"qmdivider qmdividery\"></span>
-			  <datalist id=jump>";
-			  if(count($menu_jump['id'])>0)
-			  {  
-			   foreach($menu_jump['id'] as $key=>$val){
-				  echo"<option id='".$val."' value='".$val."' action='".$menu_jump['action'][$key]."'>".$menu_jump['caption'][$key]."</option>";
-				}
-			  }
-			echo"   
-			  </datalist>
-			  <select id=jumpList style='display:none;'>";
-			  if(count($menu_jump['id'])>0)
-			  {  
-			   foreach($menu_jump['id'] as $key=>$val){
-				  echo"<option id='".$val."' value='".$val."' action='".$menu_jump['action'][$key]."'>".$menu_jump['caption'][$key]."</option>";
-				}
-			  }
-			echo"   
-			  </select></li>
+		<li>
+			<label id='kotakcarimenu' title='Cari menu'>
+				<i class='fa fa-search' aria-hidden='true'></i>
+				<input type='text' id='carimenu' placeholder='Cari menu' autocomplete='off'>
+			</label>
+			<div id='hasilcarimenu' style='display:none'></div>
+		</li>
 </ul>";
 echo $mainmenuHTML;
 echo "</div>
 <!-- Create Menu Settings: (Menu ID, Is Vertical, Show Timer, Hide Timer, On Click (options: 'all' * 'all-always-open' * 'main' * 'lev2'), Right to Left, Horizontal Subs, Flush Left, Flush Top) -->
-<script type=\"text/javascript\">qm_create(0,false,0,500,false,false,false,false,false);</script>
+<script type=\"text/javascript\">qm_create(0,false,0,500,false,false,false,false,false);if(window.aturMenuHp){aturMenuHp();}</script>
 ";
 ?>
 
@@ -575,318 +354,3 @@ Please wait.....! <br>
 </div>
 
 -->
-
-   
-
-   
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-
-
-
-
-    
-    
-    
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    <? if(MD5($_SESSION['org']['holding'])!='23e4007fc62180a661d9d1efb7320413'){session_destroy();exit();} ?>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
-																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																														
-			

@@ -55,7 +55,7 @@ if ($theme == 'skyblue' || $theme == '') {
 }
 
 // Ini Common Variable
-$version = 'v=5.5';
+$version = 'v=7.0';
 $i = $no = 0;
 $where = $whr = $tab = $stream = "";
 if (isset($_GET['device']) and $_GET['device'] == 'mobile') {
@@ -76,7 +76,7 @@ function OPEN_BODY($title = 'OWL-Plantation System')
 	echo '<html>';
 	echo "
 	<head>
-		<meta name=\"viewport\" content=\"user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width\" />
+		<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
 		<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\">
 		<meta http-equiv='Cache-Control' CONTENT='no-cache'>
 		<meta http-equiv='Pragma' CONTENT='no-cache'>
@@ -91,6 +91,9 @@ function OPEN_BODY($title = 'OWL-Plantation System')
 	
 	<script language=JavaScript1.2 src=js/help_showpopup.js?ver=2.2></script>  
     <script language=JavaScript1.2 src=js/" . $menuJs . "?" . $version . "></script>
+    <script language=JavaScript1.2 src=js/menu_hp.js?" . $version . "></script>
+    <script language=JavaScript1.2 src=js/cari_menu.js?" . $version . "></script>
+    <script language=JavaScript1.2 src=js/panel_hp.js?" . $version . "></script>
     <script language=JavaScript1.2 src=js/generic.js?" . $version . "></script>
     <script language=JavaScript1.2 src=js/zFreezeTable.js?" . $version . "></script>
 	<!--<script language=JavaScript1.2 src=js/datepicker.js?" . $version . "></script>
@@ -109,6 +112,7 @@ function OPEN_BODY($title = 'OWL-Plantation System')
 	<link rel=stylesheet type=text/css href=style/zTable.css?" . $version . ">
 	<link rel=stylesheet type=text/css href=style/scrollbar.css?" . $version . ">
 	<link rel=stylesheet type=text/css href=style/zFreezeTable.css?" . $version . ">
+	<link rel=stylesheet type=text/css href=style/responsive.css?" . $version . ">
 	<link rel=\"stylesheet\" href=\"font-awesome/css/font-awesome.css?" . $version . "\">
 	
 	
@@ -119,7 +123,7 @@ function OPEN_BODY($title = 'OWL-Plantation System')
 	}
 	body div#smallOwl{
 		background-color: " . $bgColor . ";
-		position:absolute;top:20%;left:35%;z-index:-998;
+		position:absolute;z-index:-998;
 	}
 	#smallOwl img{
 		mix-blend-mode: multiply;
@@ -3775,12 +3779,12 @@ function seticonfile($tipe)
 
 function potongtext($text, $num_char, $spasi = 0)
 {
-	$char = $text{
-		$num_char - 1};
+	$char = $text[
+		$num_char - 1];
 	if ($spasi != 0) {
 		while ($char != ' ') {
-			$char = $text{
-				--$num_char};
+			$char = $text[
+				--$num_char];
 		}
 	}
 	return substr($text, 0, $num_char);

@@ -933,8 +933,35 @@ function qm_ritem_get_corners(mval,bval,top,ctype){
 	return new Array(ml,mr,bl,br);
 }/* ]]> */
 
-function do_load(dest)
+if(typeof sessionStorage.menuid === 'undefined'){
+	sessionStorage.menuid = "0";
+}
+function toActiveParent(parentIdName){
+	if(parentIdName !== "0"){
+		if(document.getElementById('menu_'+parentIdName)){
+			var menuParent = document.getElementById('menu_'+parentIdName);
+			if(typeof menuParent !== 'undefined' && menuParent.classList.contains('active') !== true){
+				menuParent.classList.add("active");
+				parentid = menuParent.getAttribute('parentid');
+				toActiveParent(parentid);
+			}
+		}
+	}
+}
+function activedMenu(){
+	var menu = document.getElementById('menu_'+sessionStorage.menuid);
+	if(menu){
+		if(menu.classList.contains('active') !== true){
+			menu.classList.add("active");
+			parentid = menu.getAttribute('parentid');
+			toActiveParent(parentid);
+		}
+	}
+}
+window.addEventListener("load", activedMenu);
+function do_load(dest,menuid)
 {
+ sessionStorage.menuid = menuid;
  if(dest=='BI')
      {
      window.open("main_bi.html","OWLBI","status=0,toolbar=0,resizable=1,status=0,location=no,menubar=0,directories=0");       
@@ -949,11 +976,25 @@ function do_load(dest)
  }
 }
 
+//tandai menu dari halaman yang dibuka lewat notifikasi, karena tidak lewat do_load
+function tandaiMenuHalaman(dest){
+	var link = document.querySelectorAll("#qm0 a[href*='do_load(']");
+	sessionStorage.menuid = "0";
+	for(var i=0;i<link.length;i++){
+		var isi = link[i].getAttribute('href').split("'"); //do_load('halaman','id menu')
+		if(isi[3] && isi[1].replace('.php','')==dest){
+			sessionStorage.menuid = isi[3];
+			return;
+		}
+	}
+}
+
 function open_notif(dest,supp){
 	dest=dest.replace(".php","");
 	dest=dest.replace(".html","");
 	dest=dest.replace(".phtml","");
 	dest=dest.replace(".php3","");
+	tandaiMenuHalaman(dest);
 	window.location=dest+'.php?xxx='+supp;
 }
 
