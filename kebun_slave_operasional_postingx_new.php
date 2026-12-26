@@ -643,6 +643,7 @@ try {
 								$konter = addZero($res[0]['nomor'] + 1, 3);
 								$nojurnal2 = $tmpNoJurnal[0] . "/" . $rwUnit . "/M/" . $konter;
 							}
+							$konterUnit[$rwUnit] = intval($konter); #nomor upah per unit, dipakai untuk melanjutkan nomor jurnal premi unit yang sama
 
 
 
@@ -814,7 +815,7 @@ try {
 								'revisi'      => '0',
 								'kodesegment' => '0000000001'
 							);
-
+							$noUrutPen += 1;
 
 							# Get Journal Counter
 							$queryJpen = selectQuery(
@@ -828,8 +829,9 @@ try {
 								throw new PDOException("Kelompok Jurnal M untuk kodeorg " . $lstPt[$rwUnit] . ",  kodeunit : " . $rwUnit . ", periode : " . $prdbln . " silahkan tambah melalui menu : Keuangan - Setup - Kelompok Jurnal.");
 							}
 
-							@$konter2pen = addZero($tmpKonter2pen[0]['nokounter'] + 1, 3);
-							@$counterDtpen[$rwUnit] = intval($tmpKonter2pen[0]['nokounter']) + 2;
+							#nomor jurnal penalti melanjutkan nomor upah unit yang sama
+							@$konter2pen = addZero($konterUnit[$rwUnit] + 1, 3);
+							@$counterDtpen[$rwUnit] = $konterUnit[$rwUnit] + 1;
 							# Transform No Jurnal dari No Transaksi
 							$tmpNoJurnal2pen = explode('/', $param['notransaksi']);
 							$nojurnal2pen = $tmpNoJurnal2pen[0] . "/" . $rwUnit . "/M/" . $konter2pen;
@@ -844,8 +846,8 @@ try {
 								$nojurnal2pen = $tmpNoJurnal2pen[0] . "/" . $rwUnit . "/M/" . $konter2pen;
 							}
 
-							if ($temp != $rwUnit) {
-								$temp = $rwUnit;
+							if (!empty($lstPentNik[$rwUnit])) {
+								$konterUnit[$rwUnit] = intval($konter2pen); #premi unit ini melanjutkan setelah nomor penalti
 								#1. Data Header
 								$dataResRkPen['header'][] = array(
 									'nojurnal'     => $nojurnal2pen,
@@ -865,31 +867,33 @@ try {
 							}
 
 							#debet disisi pemilik karyaawan
-							$dataResRkPen['detail'][] = array(
-								'nojurnal'    => $nojurnal2pen,
-								'tanggal'     => $dataH[0]['tanggal'],
-								'nourut'      => $noUrut2Pen,
-								'noakun'      => $resParam[0]['noakunkredit'],
-								'keterangan'  => 'Penalti Pemeliharaan ' . $dataH[0]['tipetransaksi'],
-								'jumlah'      => @$lstPent[$rwUnit],
-								'matauang'    => 'IDR',
-								'kurs'        => '1',
-								'kodeorg'     => $rwUnit,
-								'kodekegiatan' => $row['kodekegiatan'],
-								'kodeasset'   => '',
-								'kodebarang'  => '',
-								'nik'         => '',
-								'kodecustomer' => '',
-								'kodesupplier' => '',
-								'noreferensi' => $dataH[0]['notransaksi'],
-								'noaruskas'   => '',
-								'kodevhc'     => '',
-								'nodok'       => '',
-								'kodeblok'    => '',
-								'revisi'      => '0',
-								'kodesegment' => '0000000001'
-							);
-							$noUrut2Pen += 1;
+							if (!empty($lstPentNik[$rwUnit])) {
+								$dataResRkPen['detail'][] = array(
+									'nojurnal'    => $nojurnal2pen,
+									'tanggal'     => $dataH[0]['tanggal'],
+									'nourut'      => $noUrut2Pen,
+									'noakun'      => $resParam[0]['noakunkredit'],
+									'keterangan'  => 'Penalti Pemeliharaan ' . $dataH[0]['tipetransaksi'],
+									'jumlah'      => @$lstPent[$rwUnit],
+									'matauang'    => 'IDR',
+									'kurs'        => '1',
+									'kodeorg'     => $rwUnit,
+									'kodekegiatan' => $row['kodekegiatan'],
+									'kodeasset'   => '',
+									'kodebarang'  => '',
+									'nik'         => '',
+									'kodecustomer' => '',
+									'kodesupplier' => '',
+									'noreferensi' => $dataH[0]['notransaksi'],
+									'noaruskas'   => '',
+									'kodevhc'     => '',
+									'nodok'       => '',
+									'kodeblok'    => '',
+									'revisi'      => '0',
+									'kodesegment' => '0000000001'
+								);
+								$noUrut2Pen += 1;
+							}
 							# Detail (Kredit)  disisi pemilik karyaawan
 							foreach ($listnik as $nik) {
 								if ($datanik[$rwUnit][$nik] != '' and $lstPentNik[$rwUnit][$nik] != 0) {
@@ -1025,9 +1029,9 @@ try {
 							# End
 
 							# Ganti pengambilan jurnal ke nokonter pake,
-							# Jurnal di atasnya
-							@$konterpre = addZero($konter + 1, 3);
-							@$counterDtpre[$rwUnit] = intval($konter) + 1;
+							# Jurnal di atasnya (unit yang sama)
+							@$konterpre = addZero($konterUnit[$rwUnit] + 1, 3);
+							@$counterDtpre[$rwUnit] = $konterUnit[$rwUnit] + 1;
 							# End
 
 							# Transform No Jurnal dari No Transaksi
@@ -2518,6 +2522,18 @@ try {
 	}
 } catch (PDOException $e) {
 	$owlPDO->rollback();
+	#nomor jurnal dobel (biasanya karena ada posting lain bersamaan): tampilkan pesan yang jelas, error lain tetap apa adanya
+	if (preg_match("#Duplicate entry '([0-9]{8})/([^/']+)/([^/']+)/([0-9]+)' for key#", $e->getMessage(), $nodobel)) {
+		$prddobel = substr($nodobel[1], 0, 4) . "-" . substr($nodobel[1], 4, 2);
+		$nomaks = fetchData("select max(convert(substring_index(nojurnal,'/',-1),unsigned integer)) as nomor from " . $dbname . ".keu_jurnalht where nojurnal like '" . substr($nodobel[1], 0, 6) . "%/" . $nodobel[2] . "/" . $nodobel[3] . "/%'");
+		echo "Error , Nomor jurnal " . $nodobel[1] . "/" . $nodobel[2] . "/" . $nodobel[3] . "/" . $nodobel[4] . " sudah dipakai. Data belum tersimpan, silakan ulangi sekali lagi.<br><br>"
+			. "Jika masih muncul, periksa menu Keuangan - Setup - Kelompok Jurnal:<br>"
+			. $_SESSION['lang']['unit'] . " : " . $nodobel[2] . "<br>"
+			. $_SESSION['lang']['kodekelompok'] . " : " . $nodobel[3] . "<br>"
+			. $_SESSION['lang']['periode'] . " : " . $prddobel . "<br>"
+			. "Jika " . $_SESSION['lang']['nokounter'] . " lebih kecil dari " . (int)$nomaks[0]['nomor'] . ", ubah menjadi " . (int)$nomaks[0]['nomor'] . " (nomor jurnal terakhir), lalu posting ulang.";
+		die();
+	}
 	echo "Error , " . addslashes($e->getMessage());
 	die();
 }

@@ -470,6 +470,17 @@ foreach ($rupiahHTu as $njHt => $rpHt) {
 						$tmpKodeOrgxzz = $lokasitugasx[$karyd];
 						$nojurnalxzz = $tmpNoJurnalxzz[0]."/".$tmpKodeOrgxzz."/M/".$konterxzz;
 
+						#cek apakah nomor ini sudah ada di keu_jurnalht, jika sudah lanjutkan dari nomor terakhir unit tersebut di bulan yang sama
+						$str="select nojurnal from ".$dbname.".keu_jurnalht where nojurnal='".$nojurnalxzz."'";
+						$resxzz=fetchData($str);
+						if(count($resxzz)>0){
+							$str="select max(convert(substring_index(nojurnal,'/',-1),unsigned integer)) as nomor from ".$dbname.".keu_jurnalht where nojurnal like '".substr($tmpNoJurnalxzz[0],0,6)."%/".$tmpKodeOrgxzz."/M/%'";
+							$resxzz=fetchData($str);
+							$noxjur[$lokasitugasx[$karyd]]=$resxzz[0]['nomor']+1-(int)$tmpKonterxzz[0]['nokounter'];
+							$konterxzz=addZero($resxzz[0]['nomor']+1,3);
+							$nojurnalxzz = $tmpNoJurnalxzz[0]."/".$tmpKodeOrgxzz."/M/".$konterxzz;
+						}
+
 						$str="insert into ".$dbname.".keu_jurnalht
 							(`nojurnal`,`kodejurnal`,`tanggal`,`tanggalentry`,`posting`,`totaldebet`,`totalkredit`,`amountkoreksi`,
 							`noreferensi`,`autojurnal`,`matauang`,`kurs`,`revisi`)values
@@ -687,6 +698,17 @@ if($rupiahHT2>0){
 							$tmpKodeOrgxzz = $lokasitugasx[$karyd];
 							$nojurnalxzz = $tmpNoJurnalxzz[0]."/".$tmpKodeOrgxzz."/M/".$konterxzz;
 
+							#cek apakah nomor ini sudah ada di keu_jurnalht, jika sudah lanjutkan dari nomor terakhir unit tersebut di bulan yang sama
+							$str="select nojurnal from ".$dbname.".keu_jurnalht where nojurnal='".$nojurnalxzz."'";
+							$resxzz=fetchData($str);
+							if(count($resxzz)>0){
+								$str="select max(convert(substring_index(nojurnal,'/',-1),unsigned integer)) as nomor from ".$dbname.".keu_jurnalht where nojurnal like '".substr($tmpNoJurnalxzz[0],0,6)."%/".$tmpKodeOrgxzz."/M/%'";
+								$resxzz=fetchData($str);
+								$noxjur[$lokasitugasx[$karyd]]=$resxzz[0]['nomor']+1-(int)$tmpKonterxzz[0]['nokounter'];
+								$konterxzz=addZero($resxzz[0]['nomor']+1,3);
+								$nojurnalxzz = $tmpNoJurnalxzz[0]."/".$tmpKodeOrgxzz."/M/".$konterxzz;
+							}
+
 
 							if($val['premibrondol']>0){
 								$str="insert into ".$dbname.".keu_jurnalht
@@ -811,8 +833,9 @@ values ".$datadetail2.";";
 // echo $str;
 $owlPDO->exec($str);
 
+#$urutxz = nomor urut berikutnya (mulai dari 1), jadi yang sudah terpakai adalah $urutxz-1 dan ditambahkan ke nokounter lama
 foreach ($noxjur as $unitz => $urutxz) {
-	$str="update ".$dbname.".keu_5kelompokjurnal set nokounter = '".$urutxz."' where kodeorg='".$indukunit[$unitz]."' and kodekelompok='M' and kodeunit='".$unitz."' and periode='".$prd."'";
+	$str="update ".$dbname.".keu_5kelompokjurnal set nokounter = nokounter+".($urutxz-1)." where kodeorg='".$indukunit[$unitz]."' and kodekelompok='M' and kodeunit='".$unitz."' and periode='".$prd."'";
 	$owlPDO->exec($str);
 }
 #============= End Insert Data ke Table Kebun Aktifitas ===============
@@ -875,6 +898,18 @@ $owlPDO->exec($str);
 $owlPDO->commit();
 } catch (PDOException $e) {
 	$owlPDO->rollback();
+	#nomor jurnal dobel (biasanya karena ada posting lain bersamaan): tampilkan pesan yang jelas, error lain tetap apa adanya
+	if (preg_match("#Duplicate entry '([0-9]{8})/([^/']+)/([^/']+)/([0-9]+)' for key#", $e->getMessage(), $nodobel)) {
+		$prddobel = substr($nodobel[1], 0, 4) . "-" . substr($nodobel[1], 4, 2);
+		$nomaks = fetchData("select max(convert(substring_index(nojurnal,'/',-1),unsigned integer)) as nomor from " . $dbname . ".keu_jurnalht where nojurnal like '" . substr($nodobel[1], 0, 6) . "%/" . $nodobel[2] . "/" . $nodobel[3] . "/%'");
+		echo "Error, Nomor jurnal " . $nodobel[1] . "/" . $nodobel[2] . "/" . $nodobel[3] . "/" . $nodobel[4] . " sudah dipakai. Data belum tersimpan, silakan klik Posting sekali lagi.<br><br>"
+			. "Jika masih muncul, periksa menu Keuangan - Setup - Kelompok Jurnal:<br>"
+			. $_SESSION['lang']['unit'] . " : " . $nodobel[2] . "<br>"
+			. $_SESSION['lang']['kodekelompok'] . " : " . $nodobel[3] . "<br>"
+			. $_SESSION['lang']['periode'] . " : " . $prddobel . "<br>"
+			. "Jika " . $_SESSION['lang']['nokounter'] . " lebih kecil dari " . (int)$nomaks[0]['nomor'] . ", ubah menjadi " . (int)$nomaks[0]['nomor'] . " (nomor jurnal terakhir), lalu posting ulang.";
+		die();
+	}
 	echo "Error, " . addslashes($e->getMessage());
 	die();
 }
