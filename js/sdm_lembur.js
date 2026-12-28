@@ -1067,6 +1067,7 @@ function fillField(kdorg, tgl) {
                 } else {
                     // Success Response
                     lockForm();
+                    document.getElementById('proses').value = ""; // reset mode edit
                     document.getElementById('listData').style.display = 'none';
                     document.getElementById('headher').style.display = 'block';
                     document.getElementById('detailEntry').style.display = 'block';

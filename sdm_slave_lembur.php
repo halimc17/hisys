@@ -2086,6 +2086,11 @@ switch ($proses) {
 					throw new PDOException("No akun wajib diisi.");
 				}
 			}
+			$str = "select karyawanid from ".$dbname.".sdm_lemburdt where kodeorg='".$kdOrg."' and tanggal='".$tgl."' and karyawanid='".$krywnId."'";
+			$res = fetchdata($str);
+			if(count($res)==0){
+				throw new PDOException("Data lembur karyawan tersebut belum ada atau sudah dihapus, silahkan buka ulang form lalu input sebagai data baru.");
+			}
             $sUp = "update " . $dbname . ".sdm_lemburdt set tipelembur='" . $tpLmbr . "',jamaktual='" . $Jam . "',uangmakan='" . $ungMkn . "',uangtransport='" . $ungTrans . "',uangkelebihanjam='" . $ungLbhjm . "',jammulai='" . $jammulai . "',jamselesai='" . $jamselesai . "',ket='" . $ket . "',noakun='".$param['noakun']."',alokasi='".$param['alokasi']."' where kodeorg='" . $kdOrg . "' and tanggal='" . $tgl . "' and karyawanid='" . $krywnId . "'";
 			$owlPDO->exec($sUp); 
 			
