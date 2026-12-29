@@ -11856,8 +11856,17 @@ switch ($method) {
                                 $arrNilaiDiskon[$myCek] = $arrNilaiDiskon[$myCek] + $rppersen;
                                 // $arrNilaiPPN[$myCek] = ($persenppn/100) * ($arrSubTotal[$myCek] - $arrNilaiDiskon[$myCek] + $pbbkb);
                                 $arrNilaiPPN[$myCek] = ($persenppn / 100) * ($arrSubTotal[$myCek] - $arrNilaiDiskon[$myCek]);
-                                $arrNilaiPO[$myCek] = $arrSubTotal[$myCek] - $arrNilaiDiskon[$myCek] + $pbbkb + $arrNilaiPPN[$myCek] - $pphfinal;
-                                $str = "update " . $dbname . ".log_poht set subtotal='" . $arrSubTotal[$myCek] . "',nilaidiskon='" . $arrNilaiDiskon[$myCek] . "',nilaipo='" . $arrNilaiPO[$myCek] . "', ppn='" . $arrNilaiPPN[$myCek] . "',persenppn='" . $persenppn . "' where nopo='" . $nopo . "'";
+                                // PPh barang ke-2 dst ditambahkan ke PPh barang sebelumnya, supaya PPh PO/SO dihitung dari semua barang
+                                $arrNilaiPPH[$myCek] = $arrNilaiPPH[$myCek] + ($persenpph / 100) * ($rpsubtotal - $rppersen);
+                                $arrNilaiPPH22[$myCek] = $arrNilaiPPH22[$myCek] + ($persenpph22 / 100) * ($rpsubtotal - $rppersen);
+                                $arrNilaiPPH21[$myCek] = $arrNilaiPPH21[$myCek] + ($persenpph21 / 100) * ($rpsubtotal - $rppersen);
+
+                                if ($penambahpph22 == '1') {
+                                    $arrNilaiPO[$myCek] = $arrSubTotal[$myCek] - $arrNilaiDiskon[$myCek] + $pbbkb - $pphfinal + $arrNilaiPPN[$myCek] + $arrNilaiPPH22[$myCek] - $arrNilaiPPH[$myCek] - $arrNilaiPPH21[$myCek];
+                                } else {
+                                    $arrNilaiPO[$myCek] = $arrSubTotal[$myCek] - $arrNilaiDiskon[$myCek] + $pbbkb - $pphfinal + $arrNilaiPPN[$myCek] - $arrNilaiPPH22[$myCek] - $arrNilaiPPH[$myCek] - $arrNilaiPPH21[$myCek];
+                                }
+                                $str = "update " . $dbname . ".log_poht set subtotal='" . $arrSubTotal[$myCek] . "',nilaidiskon='" . $arrNilaiDiskon[$myCek] . "',nilaipo='" . $arrNilaiPO[$myCek] . "', ppn='" . $arrNilaiPPN[$myCek] . "',persenppn='" . $persenppn . "',pph='" . $arrNilaiPPH[$myCek] . "',pph22='" . $arrNilaiPPH22[$myCek] . "',pph21='" . $arrNilaiPPH21[$myCek] . "' where nopo='" . $nopo . "'";
                                 $owlPDO->exec($str);
                             }
 

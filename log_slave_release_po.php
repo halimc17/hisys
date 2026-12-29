@@ -917,13 +917,18 @@ switch ($method) {
 				if($val['satuanpo']!=$val['satuanterima']){
 					$strx="select jumlah from ".$dbname.".log_5stkonversi where satuankonversi='".$val['satuanpo']."' and darisatuan='".$val['satuanterima']."' and kodebarang='".$val['kodebarang']."'";
 					$resx=fetchdata($strx);
-					$nilaikonversi=$resx[0]['jumlah'];
+					$nilaikonversi=isset($resx[0]['jumlah']) ? (float)$resx[0]['jumlah'] : 0;
 					// $hasilkonversi=($nilaikonversi*$val['jumlahterima'])+($val['jumlahclose']);
-					$hasilkonversi=($val['jumlahpesan']/$nilaikonversi);
-					if($hasilkonversi==$val['jumlahpesan']){
-						$selisih=0;
+					if($nilaikonversi==0){
+						#konversi satuan belum diisi: tidak bisa dibandingkan, PO dibiarkan terbuka (tidak ditutup otomatis)
+						$selisih=1;
 					} else {
-						$selisih=$hasilkonversi-$val['jumlahterima'];
+						$hasilkonversi=($val['jumlahpesan']/$nilaikonversi);
+						if($hasilkonversi==$val['jumlahpesan']){
+							$selisih=0;
+						} else {
+							$selisih=$hasilkonversi-$val['jumlahterima'];
+						}
 					}
 				}
 			if($nomoPo!=$val['nopo']){

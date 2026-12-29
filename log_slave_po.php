@@ -2289,7 +2289,7 @@ function createTabEditDetail($id, $data)
             <td>&nbsp;</td>
             <td colspan=" . $clspn . " align=right>" . $_SESSION['lang']['grnd_total'] . "</td>
             <td><input type=text id='grand_total' name='grand_total' disabled  class='myinputtextnumber' value='" . number_format($grandTotalAll, 2) . "' style=width:100px /></td>
-        </tr><input type=hidden id='sub_total' name='sub_total' ><input type=hidden id='nilai_diskon' name='nilai_diskon'  />";
+        </tr><input type=hidden id='sub_total' name='sub_total' ><input type=hidden id='nilai_diskon' name='nilai_diskon'  /><input type=hidden id='penambahpph22' value='" . $penambahpph22 . "' />";
 	$table .= "</tbody>";
 
 	echo $table;

@@ -1596,6 +1596,12 @@ function nilaiPph21() {
   return isNaN(n) ? 0 : n;
 }
 
+// PPh 22 mengikuti flag Penambah dari RFQ: 1 = menambah total, selain itu mengurangi (juga kalau flag belum ada di form)
+function tandaPph22() {
+  var el = document.getElementById("penambahpph22");
+  return el && el.value == "1" ? 1 : -1;
+}
+
 nilPph = 0;
 function grandTotal() {
   sb_tot = document.getElementById("total_harga_po");
@@ -1622,8 +1628,8 @@ function grandTotal() {
     parseFloat(ppn.value) +
     parseFloat(nilPbbkb.value) -
     parseFloat(nilPphfinal.value) -
-    parseFloat(pph.value) -
-    parseFloat(pph22.value) -
+    parseFloat(pph.value) +
+    tandaPph22() * parseFloat(pph22.value) -
     nilaiPph21();
 
   addcost = document.getElementById("addcost").value; //tambahan
@@ -1716,8 +1722,8 @@ function grandTotalpph() {
     parseFloat(nilPpn.value) +
     parseFloat(nilPbbkb.value) -
     parseFloat(nilPphfinal.value) -
-    parseFloat(nilPph.value) -
-    parseFloat(nilPph22.value) -
+    parseFloat(nilPph.value) +
+    tandaPph22() * parseFloat(nilPph22.value) -
     nilaiPph21();
 
   addcost = document.getElementById("addcost").value; //tambahan
@@ -1774,8 +1780,8 @@ function grandTotalppn() {
     parseFloat(ppn.value) +
     parseFloat(nilPbbkb.value) -
     parseFloat(nilPphfinal.value) -
-    parseFloat(pph.value) -
-    parseFloat(pph22.value) -
+    parseFloat(pph.value) +
+    tandaPph22() * parseFloat(pph22.value) -
     nilaiPph21();
 
   total = document.getElementById("grand_total");

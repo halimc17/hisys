@@ -1527,8 +1527,8 @@ function calculate_all_j(brs) {
       parseFloat(sb_tot) -
       parseFloat(nilaiDis.value) +
       parseFloat(pn1) +
-      parseFloat(pbbkb) +
-      parseFloat(pphfinal) -
+      parseFloat(pbbkb) -
+      parseFloat(pphfinal) +
       parseFloat(pn_22) -
       parseFloat(pn) -
       parseFloat(pn_21);
