@@ -2,6 +2,8 @@
 session_start();
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 include_once('lib/nangkoelib.php');
 include_once('lib/zLib.php');
 include_once('lib/zFunction.php');
@@ -161,7 +163,7 @@ switch($proses){
 		try{
 		$owlPDO->beginTransaction();
 			
-			$str = "update " . $dbname . ".bgt_blok set closed ='1' where tahunbudget = '".$param['tahunbudget']."' and kodeblok  like '".$param['divisi']."%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_blok set closed ='1' where tahunbudget = '".$param['tahunbudget']."' and kodeblok  like '".$param['divisi']."%'".bgt_ppp_bukan('kodeblok'); #exit("error".$str);
 			$owlPDO->exec($str);
 			
 			$owlPDO->commit();
@@ -175,7 +177,7 @@ switch($proses){
 		try{
 		$owlPDO->beginTransaction();
 			
-			$str = "update " . $dbname . ".bgt_blok set closed ='0' where tahunbudget = '".$param['tahunbudget']."' and kodeblok  like '".$param['divisi']."%'"; #exit("error".$str);
+			$str = "update " . $dbname . ".bgt_blok set closed ='0' where tahunbudget = '".$param['tahunbudget']."' and kodeblok  like '".$param['divisi']."%'".bgt_ppp_bukan('kodeblok'); #exit("error".$str);
 			$owlPDO->exec($str);
 			
 			$owlPDO->commit();
@@ -227,13 +229,13 @@ switch($proses){
 		}
 		$tab="";
         if($jmlh<1){
-            $str="select tahuntanam as tahunbudget,statusblok,luasareaproduktif,jumlahpokok,topografi,kodeorg,tahuntanam,intiplasma from ".$dbname.".setup_blok where kodeorg like '%".$afdId."%' and luasareaproduktif>0";
-            
+            $str="select tahuntanam as tahunbudget,statusblok,luasareaproduktif,jumlahpokok,topografi,kodeorg,tahuntanam,intiplasma from ".$dbname.".setup_blok where kodeorg like '%".$afdId."%' and luasareaproduktif>0".bgt_ppp_bukan('kodeorg');
+
         }elseif($jmlh>1){
             $str="select tahunbudget, kodeblok as kodeorg, hathnlalu as luasareaproduktif, hathnini, pokokthnlalu as jumlahpokok, pokokthnini , 
 			statusblok, topografi,thntnm as tahuntanam,hanonproduktif,lcthnini,intiplasma,pokokproduksi
 			from ".$dbname.".bgt_blok
-			where kodeblok like '%".$afdId."%' and tahunbudget='".$thnAngrn."' and sumber='LAMA'";
+			where kodeblok like '%".$afdId."%' and tahunbudget='".$thnAngrn."' and sumber='LAMA'".bgt_ppp_bukan('kodeblok');
         }
         $tot=count($arrStatusBlok);
         $b=1;$no=0;
@@ -472,7 +474,7 @@ switch($proses){
 	case'loadData':
 		$nmorg=makeOption($dbname,'organisasi','kodeorganisasi,namaorganisasi');
 		
-		$str="select * from ".$dbname.".bgt_blok where sumber='BARU' and kodeblok like '".$param['afdIdBr']."%' and tahunbudget='".$param['thnAngBr']."' order by tahunbudget desc";
+		$str="select * from ".$dbname.".bgt_blok where sumber='BARU' and kodeblok like '".$param['afdIdBr']."%' and tahunbudget='".$param['thnAngBr']."'".bgt_ppp_bukan('kodeblok')." order by tahunbudget desc";
 		$res = fetchdata($str); $no2=0;
 		foreach($res as $bar){
 			$kbn=substr($bar['kodeblok'],0,4);
@@ -531,7 +533,7 @@ switch($proses){
 		try{$owlPDO->exec($str); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
 	break;
 	case'delete':
-		$str="delete from ".$dbname.".bgt_blok where tahunbudget='".$param['tahun']."' and kodeblok like '".$param['divisi']."%'";
+		$str="delete from ".$dbname.".bgt_blok where tahunbudget='".$param['tahun']."' and kodeblok like '".$param['divisi']."%'".bgt_ppp_bukan('kodeblok');
 		try{$owlPDO->exec($str); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
 	break;
 	case'loadDataLama':
@@ -545,7 +547,8 @@ switch($proses){
 		if($param['divisi']!=''){
 			$where.=" and kodeblok like '".$param['divisi']."%'";
 		}
-		
+		$where.=bgt_ppp_bukan('kodeblok');
+
 		$tab = "";
 		$limit= 10;
 		$page = 0;
@@ -646,7 +649,7 @@ switch($proses){
 		</tr>
 		</thead><tbody>";
 			
-		$str="select * from ".$dbname.".bgt_blok where tahunbudget='".$param['thnAngrn']."' and kodeblok like '".$param['afdId']."%'";
+		$str="select * from ".$dbname.".bgt_blok where tahunbudget='".$param['thnAngrn']."' and kodeblok like '".$param['afdId']."%'".bgt_ppp_bukan('kodeblok');
 		$res = fetchdata($str);
 		foreach($res as $bar){
 			$no+=1;

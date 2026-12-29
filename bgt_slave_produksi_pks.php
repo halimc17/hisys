@@ -4,6 +4,8 @@ require_once('master_validation.php');
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array(), array(), 'bgt_budget', array('sesi' => true));
 
 $method=checkPostGet('method','');
 $thnbudget=checkPostGet('thnbudget','');
@@ -121,7 +123,7 @@ switch($method)
 			}
 			$offset=$page*$limit;
 
-			$ql2="select count(*) as jmlhrow from ".$dbname.".bgt_produksi_pks where millcode='".$_SESSION['empl']['lokasitugas']."'  ";
+			$ql2="select count(*) as jmlhrow from ".$dbname.".bgt_produksi_pks where millcode='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('millcode') . "  ";
 			$query2=$owlPDO->query($ql2) or die(print " Gagal: ".PDOException::getMessage());
 			$query2->setFetchMode(PDO::FETCH_OBJ);
 			while($jsl=$query2->fetch()){
@@ -141,7 +143,7 @@ switch($method)
 			}
 			$tab.="<td>Aksi</td></tr></thead><tbody>";	
 
-			$sList="select * from ".$dbname.".bgt_produksi_pks where  millcode='".$_SESSION['empl']['lokasitugas']."' ".$tmbh." order by tahunbudget desc limit ".$offset.",".$limit."";
+			$sList="select * from ".$dbname.".bgt_produksi_pks where  millcode='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('millcode') . " ".$tmbh." order by tahunbudget desc limit ".$offset.",".$limit."";
 			$qList=$owlPDO->query($sList) or die(print " Gagal: ".PDOException::getMessage());
 			$qList->setFetchMode(PDO::FETCH_ASSOC);
 			$kgCPO = $kgKer = 0;
@@ -217,7 +219,7 @@ switch($method)
 					} else {
 						$b=$i;
 					}
-					$totseb1="select olah".$b." from ".$dbname.".bgt_produksi_pks where tahunbudget='".$rList['tahunbudget']."' and millcode='".$_SESSION['empl']['lokasitugas']."' and kodeunit='".$rList['kodeunit']."'  ";
+					$totseb1="select olah".$b." from ".$dbname.".bgt_produksi_pks where tahunbudget='".$rList['tahunbudget']."' and millcode='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('millcode') . " and kodeunit='".$rList['kodeunit']."'  ";
 					
 					$totseb2=$owlPDO->query($totseb1) or die(print " Gagal: ".PDOException::getMessage());
 					$totseb2->setFetchMode(PDO::FETCH_NUM);
@@ -291,7 +293,7 @@ switch($method)
                     if($sudahtutup=='1'){
             exit('Error: Budget has been closed, please verify.');
         }else{
-                $tab="delete from ".$dbname.".bgt_produksi_pks where kunci='".$kunci."'";
+                $tab="delete from ".$dbname.".bgt_produksi_pks where kunci='".$kunci."'".bgt_ppp_bukan('millcode');
                 try{$owlPDO->exec($tab); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
         }
         break;
@@ -365,7 +367,7 @@ switch($method)
 
                         if($kdunit!='')
                         {
-                                $sData="select * from ".$dbname.".bgt_produksi_pks where millcode='".$_SESSION['empl']['lokasitugas']."' and tahunbudget='".$thnbudget."' and kodeunit='".$kdunit."'";
+                                $sData="select * from ".$dbname.".bgt_produksi_pks where millcode='".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('millcode') . " and tahunbudget='".$thnbudget."' and kodeunit='".$kdunit."'";
                                 $qData=$owlPDO->query($sData) or die(print " Gagal: ".PDOException::getMessage());
                                 $qData->setFetchMode(PDO::FETCH_ASSOC);
                                 while($rData=$qData->fetch())
@@ -406,7 +408,7 @@ switch($method)
         //ambil tahun untuk menu tutup
         case 'getThn':
                         $optthnttp="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                        $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode like '%".$_SESSION['empl']['lokasitugas']."%' and tutup=0 order by tahunbudget desc";
+                        $sql = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('millcode') . " and tutup=0 order by tahunbudget desc";
                         $qry=$owlPDO->query($sql) or die(print " Gagal: ".PDOException::getMessage());
                         $qry->setFetchMode(PDO::FETCH_ASSOC);
                         while ($data=$qry->fetch())
@@ -421,7 +423,7 @@ switch($method)
         case 'getOrg':
                 $optorgclose="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
                 $optThn="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                $sql = "SELECT distinct millcode,tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode = '".$_SESSION['empl']['lokasitugas']."' and tutup=0 ";
+                $sql = "SELECT distinct millcode,tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode = '".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('millcode') . " and tutup=0 ";
                 $qry=$owlPDO->query($sql) or die(print " Gagal: ".PDOException::getMessage());
                 $qry->setFetchMode(PDO::FETCH_ASSOC);
                 while ($data=$qry->fetch())
@@ -438,7 +440,7 @@ switch($method)
         case 'getthnbudgetHeader':
                 //$bjr="select bjr from ".$dbname.".bgt_bjr WHERE kodeorg='".substr($kdblok,0,4)."'";
                 $optTahunBudgetHeader="<option value=''>".$_SESSION['lang']['pilihdata']."</option>";
-                $sThn = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode like '%".$_SESSION['empl']['lokasitugas']."%' order by tahunbudget desc";
+                $sThn = "SELECT distinct tahunbudget FROM ".$dbname.".bgt_produksi_pks where millcode like '%".$_SESSION['empl']['lokasitugas']."%'" . bgt_ppp_bukan('millcode') . " order by tahunbudget desc";
                 $qThn=$owlPDO->query($sThn) or die(print " Gagal: ".PDOException::getMessage());
                 $qThn->setFetchMode(PDO::FETCH_ASSOC);
                 while($rThn=$qThn->fetch())

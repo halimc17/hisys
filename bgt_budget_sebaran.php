@@ -131,5 +131,6 @@ OPEN_BOX();?>
 <div id='container' style='display:block'></div>
 </fieldset>
 <?php CLOSE_BOX();
+include_once('lib/bgtKunciPpp.php'); echo bgt_ppp_sembunyi();
 echo close_body();
 ?>

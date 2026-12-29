@@ -2,6 +2,8 @@
 
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 include_once('lib/zFunction.php');
@@ -23,7 +25,7 @@ if(count($_POST)>0){
 $arrBln   =array("1"=>"Jan","2"=>"Feb","3"=>"Mar","4"=>"Apr","5"=>"Mei","6"=>"Jun","7"=>"Jul","8"=>"Aug","9"=>"Sept","10"=>"Okt","11"=>"Nov","12"=>"Des");
 
 $optNmOrg=makeOption($dbname, 'organisasi', 'kodeorganisasi,namaorganisasi');
-$where="tahunbudget='".$thnBudget."' and kodevhc='".$kdVhc."' and unitalokasi='".$kdUnit."'";
+$where="tahunbudget='".$thnBudget."' and kodevhc='".$kdVhc."' and unitalokasi='".$kdUnit."'".bgt_ppp_bukan('kodetraksi');
 
 
 
@@ -94,6 +96,7 @@ switch($proses){
 		if($param['kodetraksi']!=''){
 			$where.=" and kodetraksi  = '".$param['kodetraksi']."'";
 		}
+		$where.=bgt_ppp_bukan('kodetraksi');
 		
         $tab = "";
 		$limit= 20;

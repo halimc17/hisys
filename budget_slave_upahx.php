@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 include_once('lib/zFunction.php');
 
 
@@ -30,7 +32,7 @@ switch ($method) {
             <th align=center rowspan='2'>" . $_SESSION['lang']['nilai'] . "</th>
 		</tr></thead>";
         $no = 0;
-        $str = "select * from " . $dbname . ".bgt_upah where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%'";
+        $str = "select * from " . $dbname . ".bgt_upah where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%'".bgt_ppp_bukan('kodeorg');
         $res = fetchdata($str);
         foreach($res as $bar){
 			$nmgol= makeOption($dbname, 'bgt_kode', 'kodebudget,nama',"kodebudget='".$bar['golongan']."'");
@@ -137,7 +139,7 @@ switch ($method) {
 			$str = "select * from " . $dbname . ".bgt_upah where tahunbudget='".$param['tahun']."' and kodeorg='".$param['kodeorg']."' and jumlah>'0'";
 			$res = fetchdata($str);
 			foreach($res as $bar){
-				$sql = "select * from " . $dbname . ".bgt_budget where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%' and kodebudget='".$bar['golongan']."' and jumlah>'0' and pta='BGT'";
+				$sql = "select * from " . $dbname . ".bgt_budget where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%' and kodebudget='".$bar['golongan']."' and jumlah>'0' and pta='BGT'".bgt_ppp_bukan('kodeorg');
 				$req = fetchdata($sql);
 				$rupiah=0; $fisik=0;
 				foreach($req as $val){
@@ -186,7 +188,7 @@ switch ($method) {
 			$owlPDO->exec($str);
 			
 			#unposting ws
-			$str = "update " . $dbname . ".bgt_budget set tutup='0' where tahunbudget = '".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%' and tipebudget='WS'"; //exit("error".$str);
+			$str = "update " . $dbname . ".bgt_budget set tutup='0' where tahunbudget = '".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%' and tipebudget='WS'".bgt_ppp_bukan('kodeorg'); //exit("error".$str);
 			$owlPDO->exec($str);
 			
 			$owlPDO->commit();
@@ -210,7 +212,7 @@ switch ($method) {
 		</tr></thead>";
 		
         $no = 0;
-        $str = "select * from " . $dbname . ".bgt_upah where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%'";
+        $str = "select * from " . $dbname . ".bgt_upah where tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%'".bgt_ppp_bukan('kodeorg');
         $res = fetchdata($str);
         foreach($res as $bar){
 			$nmgol= makeOption($dbname, 'bgt_kode', 'kodebudget,nama',"kodebudget='".$bar['golongan']."'");
@@ -269,10 +271,11 @@ switch ($method) {
 		// } else if ($_SESSION['empl']['tipelokasitugas']=='KANWIL'){
 			// $where = " and kodeorg in (select kodeorganisasi from ".$dbname.".organisasi where induk = '".$_SESSION['empl']['kodeorganisasi']."')";
 		// } else {
-			// $where = " and kodeorg = '".$_SESSION['empl']['lokasitugas']."'";
+			// $where = " and kodeorg = '".$_SESSION['empl']['lokasitugas']."'" . bgt_ppp_bukan('kodeorg') . "";
 		// }
 		
 		$where = " and kodeorg in (".getOrgDetail(2).")";
+		$where.= bgt_ppp_bukan('kodeorg');
 		
 		if($param['tahun']!=''){
 			$where.=" and tahunbudget = '".$param['tahun']."'";

@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci', 'id'), array('keterangan'), 'bgt_kapital');
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 
@@ -272,6 +274,7 @@ switch ($method) {
 		if($param['kodeorg']!=''){
 			$where.=" and kodeunit = '".$param['kodeorg']."'";
 		}
+		$where.=bgt_ppp_bukan('kodeunit');
 		$induk=makeOption($dbname,'organisasi','kodeorganisasi,induk');
 		
 		
@@ -428,6 +431,7 @@ switch ($method) {
 		$colspan   = 16;
 		
 		$where.=" and pta = 'BGT'";
+		$where.=bgt_ppp_bukan('kodeunit');
         $sql = "select count(*) as jmlhrow from ".$dbname.".bgt_kapital where substr(kodeunit,1,4) in (".getOrgDetail(2).") ".$where."  and pta='BGT'";
         $res = fetchdata($sql);
         $jlhbrs = $res[0]['jmlhrow'];

@@ -1,6 +1,8 @@
 <?php
 require_once('master_validation.php');
 require_once('config/connection.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('index'), array(), 'bgt_budget', array('tulis' => array('getBrgRev', 'getData2')));
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
 require_once('lib/fpdf.php');
@@ -655,7 +657,7 @@ $optTipe=makeOption($dbname, 'organisasi', 'kodeorganisasi,tipe');
         $rRupiah=$qRupiah->fetch();
         $sUpdate="update  ".$dbname.".bgt_budget set rupiah=jumlah*".$rRupiah['rpperjam']."
                   where kodevhc='".$_POST['kdVhc']."' and tahunbudget='".$_POST['thnBudget3']."'
-                  and tipebudget!='TRK';";
+                  and tipebudget!='TRK'".bgt_ppp_bukan('kodeorg').";";
         try{
             $owlPDO->exec($sUpdate); 
             echo $ss;

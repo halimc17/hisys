@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array(), array(), 'bgt_budget', array('sesi' => array('fileSelected')));
 include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 require_once 'dompdf/PHPExcel.php';
@@ -48,7 +50,7 @@ switch ($method) {
 				$totaljjg[$bar['kodeblok']] += $bar['totaljjg'];
 			}
 
-			$str = "select * from " . $dbname . ".bgt_budget where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%' and satuanv in ('JJG','KG') and substr(noakun,1,5) in ('61101','61102','61103')";
+			$str = "select * from " . $dbname . ".bgt_budget where tahunbudget='" . $param['tahun'] . "' and kodeorg like '" . $param['kodeorg'] . "%' and satuanv in ('JJG','KG') and substr(noakun,1,5) in ('61101','61102','61103')" . bgt_ppp_bukan('kodeorg');
 			$res = fetchdata($str);
 			foreach ($res as $bar) {
 				if (strtolower($bar['satuanv']) == 'kg') {
@@ -423,7 +425,7 @@ switch ($method) {
 		$tab = "";
 		$bulan = range(1, 12);
 		$dtunit = array();
-		$str = "select * from " . $dbname . ".bgt_produksi_kebun where 1=1 " . $where . " and substr(kodeunit,1,4) in (" . getOrgDetail(2) . ") order by tahunbudget desc,kodeunit asc";
+		$str = "select * from " . $dbname . ".bgt_produksi_kebun where 1=1 " . $where . " and substr(kodeunit,1,4) in (" . getOrgDetail(2) . ")" . bgt_ppp_bukan('kodeunit') . " order by tahunbudget desc,kodeunit asc";
 		$res = fetchdata($str);
 		foreach ($res as $bar) {
 			$dtunit[$bar['tahunbudget']][$bar['kodeunit']] = $bar['kodeunit'];
@@ -553,6 +555,7 @@ switch ($method) {
 		if ($param['ip'] != '') {
 			$where .= " and intiplasma = '" . $param['ip'] . "'";
 		}
+		$where .= bgt_ppp_bukan('kodeunit');
 		$bulan = range(1, 12);
 
 		$tab = "";
@@ -1026,6 +1029,10 @@ switch ($method) {
 
 						if ($uploadkodeunit != $kodeorgval) {
 							$validasi .= "Kode Organisasi tersebut tidak terdaftar di Organisasi";
+						}
+						if (bgt_ppp_kode($uploadkodeunit) or bgt_ppp_kode($uploadkodeblok)) {
+							$validasi .= BGT_PPP_PESAN . "<br>";
+							$err++;
 						}
 
 						$method = "simpan";

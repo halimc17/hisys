@@ -6,6 +6,8 @@ include_once('lib/zFunction.php');
 include_once('lib/HtmlExcel.php');
 require_once 'dompdf/PHPExcel.php';
 require_once 'dompdf/PHPExcel/IOFactory.php';
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('index'), array('keterangan'));
 
 $method = checkPostGet('method', '');
 if(count($_POST)>0){
@@ -220,7 +222,7 @@ switch ($method) {
 				throw new PDOException("Persen sebaran belum ada.");
 			}
 			
-			$str="select * from ".$dbname.".bgt_budget where `tahunbudget` = '".$param['tahun']."' and `tipebudget` = 'MILL' and pta='BGT' and kodebudget !='UMUM' and kodeorg like '".$param['station']."%'";
+			$str="select * from ".$dbname.".bgt_budget where `tahunbudget` = '".$param['tahun']."' and `tipebudget` = 'MILL' and pta='BGT' and kodebudget !='UMUM' and kodeorg like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 			$res=fetchdata($str);
 			if(count($res)>0){				
 				foreach($res as $bar){
@@ -319,7 +321,7 @@ switch ($method) {
 				$where.=" and kodevhc='".$param['kodevhc']."'";
 			}
 			
-			$str="select * from ".$dbname.".bgt_budget where `tahunbudget` = '".$param['tahun']."' and `tipebudget` = 'MILL' and pta='BGT' and kodebudget !='UMUM' and kodeorg like '".$param['station']."%' and kodebudget='".$param['kodebudget']."' ".$where."";
+			$str="select * from ".$dbname.".bgt_budget where `tahunbudget` = '".$param['tahun']."' and `tipebudget` = 'MILL' and pta='BGT' and kodebudget !='UMUM' and kodeorg like '".$param['station']."%' and kodebudget='".$param['kodebudget']."' ".$where."".bgt_ppp_bukan('kodeorg');
 			// echo $str;
 			// exit("error");
 			$res=fetchdata($str);
@@ -497,10 +499,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				$whr.=" and kodevhc='".$param['kodevhc']."'";
@@ -632,10 +634,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				
@@ -753,10 +755,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				
@@ -890,10 +892,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				
@@ -1017,10 +1019,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				
@@ -1145,10 +1147,10 @@ switch ($method) {
 			}else{
 				$wh="";
 				if($param['mesin']!=''){
-					$whr="and `kodeorg` like '".$param['mesin']."%'";
+					$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 				}else{
-					$whr="and `kodeorg` like '".$param['station']."%'";
+					$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 					$wh.="and `induk` = '".$param['station']."'";
 				}
 				
@@ -1247,7 +1249,7 @@ switch ($method) {
 				throw new PDOException("Noakun ".$param['noakun']." tidak terdaftar di Keuangan - Setup - Daftar Perkiraan.");
 			}
 			
-			$str = "select * from ".$dbname.".bgt_budget where tipebudget = '".$param['tipebudget']."' and tahunbudget ='".$param['tahunbudget']."' and kodeorg like '".$param['kodeorg']."%' and kodeorg like '".$param['station']."%' and kodebudget ='".$tipekary."'";
+			$str = "select * from ".$dbname.".bgt_budget where tipebudget = '".$param['tipebudget']."' and tahunbudget ='".$param['tahunbudget']."' and kodeorg like '".$param['kodeorg']."%' and kodeorg like '".$param['station']."%' and kodebudget ='".$tipekary."'".bgt_ppp_bukan('kodeorg');
 			$res=fetchdata($str);
 			foreach($res as $bar){
 				$str="delete from ".$dbname.".bgt_distribusi where kunci='".$bar['kunci']."'";
@@ -1579,7 +1581,7 @@ switch ($method) {
 		try{
 		$owlPDO->beginTransaction();
 			$wh="";
-			$wh.=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'";
+			$wh.=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'".bgt_ppp_bukan('kodeorg');
 			if(strlen($param['station'])>4){
 				$wh.=" and kodeorg like '".$param['station']."%'";				
 			}else{
@@ -1601,7 +1603,7 @@ switch ($method) {
 		try{
 		$owlPDO->beginTransaction();
 			$wh="";
-			$wh.=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'";
+			$wh.=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'".bgt_ppp_bukan('kodeorg');
 			
 			$str="delete from ".$dbname.".bgt_budget  where tahunbudget='".$param['tahun']."' and kodeorg = '".$param['mesin']."' ".$wh.""; 
 			$owlPDO->exec($str);
@@ -1618,7 +1620,7 @@ switch ($method) {
 		try{
 		$owlPDO->beginTransaction();
 			
-			$where=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'";
+			$where=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'".bgt_ppp_bukan('kodeorg');
 			
 			$str="select * from ".$dbname.".bgt_budget where 1=1 ".$where." and tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%'  and kodeorg like '".$param['station']."%' and kunci not in (select kunci from ".$dbname.".bgt_distribusi)";
 			$res=fetchdata($str);
@@ -1640,7 +1642,7 @@ switch ($method) {
 		try{
 		$owlPDO->beginTransaction();
 			
-			$where=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'";
+			$where=" and tipebudget = 'MILL' and kodebudget!='UMUM' and pta='BGT'".bgt_ppp_bukan('kodeorg');
 			$str = "update " . $dbname . ".bgt_budget set tutup='0' where 1=1 ".$where." and tahunbudget='".$param['tahun']."' and kodeorg like '".$param['kodeorg']."%' and kodeorg like '".$param['station']."%'"; #exit("error".$str);
 			$owlPDO->exec($str);
 			
@@ -1658,7 +1660,8 @@ switch ($method) {
 		if($param['kodeorg']!=''){
 			$where.=" and kodeorganisasi like '".$param['kodeorg']."%'";
 		}
-		
+		$where.=bgt_ppp_bukan('kodeorganisasi');
+
 		$str="select * from ".$dbname.".organisasi where 1=1 ".$where." and tipe='STATION' order by kodeorganisasi asc";
 		$res=fetchdata($str);
 		foreach($res as $bar){
@@ -1700,6 +1703,7 @@ switch ($method) {
 		if($param['station']!=''){
 			$where.=" and kodeorganisasi like '".$param['station']."%'";
 		}
+		$where.=bgt_ppp_bukan('kodeorganisasi');
 		
 		
 		$optmesin="<option value=''>".$_SESSION['lang']['all']."</option>";
@@ -1732,7 +1736,7 @@ switch ($method) {
 		if($param['kodeorg']!=''){
 			$where.=" and a.kodeorg like '".$param['kodeorg']."%'";
 		}
-		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
         $tab = "";
 		$colspan=12;
 		
@@ -1884,7 +1888,7 @@ switch ($method) {
 			$where.=" and a.kodeorg like '".$param['station']."%'";
 		}
 		
-		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 
 		$orgDetails = "''";
 		if (!empty(getOrgDetail(25))) {
@@ -2057,7 +2061,7 @@ switch ($method) {
 		if($param['sebaran']=='2'){
 			$where.=" and c.kunci IS NULL";
 		}
-		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+		$where.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 		
 		if($param['jlhbaris']>'5000'){
 			exit("Warning : Jumlah baris maksimal 5000");
@@ -2202,7 +2206,7 @@ switch ($method) {
 			</thead><tbody>";
 			$wh=" and a.kodeorg like '".$param['station']."%'";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			
 			$str="select substr(a.kodeorg,1,6) as station,a.* from ".$dbname.".bgt_budget a where 1=1 ".$wh." group by kodeorg order by kodeorg asc";
 			$res=fetchdata($str);
@@ -2321,7 +2325,7 @@ switch ($method) {
 			
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and (kodebudget like 'EXPL%' or kodebudget like 'SDM%')";
 			
 			$nmakun = makeOption($dbname,'keu_5akun','noakun,namaakun');
@@ -2467,7 +2471,7 @@ switch ($method) {
 			}
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and substr(kodebudget,1,2)='M-'";
 			
 			$nmbrg = makeOption($dbname,'log_5masterbarang','kodebarang,namabarang');
@@ -2615,7 +2619,7 @@ switch ($method) {
 			}
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and kodebudget in ('PKSM','SERVICE','MAIN')";
 			
 			$data=array();
@@ -2756,7 +2760,7 @@ switch ($method) {
 			}
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and kodebudget='VHC'";
 			
 			$optnopol=makeOption($dbname,'vhc_5master','kodevhc,nopol');
@@ -2910,7 +2914,7 @@ switch ($method) {
 			}
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and kodebudget='KONTRAK'";
 			
 			$optnopol=makeOption($dbname,'vhc_5master','kodevhc,nopol');
@@ -3073,7 +3077,7 @@ switch ($method) {
 			}
 			$wh.=" and substr(a.kodeorg,1,4) in (".getOrgDetail(2).")";
 			$wh.=" and a.tahunbudget = '".$param['tahun']."'";
-			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'";
+			$wh.=" and a.tipebudget = 'MILL' and a.kodebudget!='UMUM' and a.pta='BGT'".bgt_ppp_bukan('a.kodeorg');
 			$wh.=" and kodebudget in ('LAIN','CPO','TBS','KER')";
 			
 			$optnopol=makeOption($dbname,'vhc_5master','kodevhc,nopol');
@@ -3209,7 +3213,7 @@ switch ($method) {
 			$whr=$wh="";
 			$whr.=" and `tahunbudget` = '".$param['tahun']."'";
 			$whr.=" and `kodebudget` = '".$param['kdbudget']."'";
-			$whr.=" and `kodeorg` like '".$param['station']."%'";
+			$whr.=" and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 			if($param['kodebarang']!=''){
 				$whr.=" and `kodebarang` = '".$param['kodebarang']."'";			
 			}
@@ -3249,7 +3253,10 @@ switch ($method) {
 		if($param['kodeorg']==''){
 			exit("Warning : Kode traksi wajib diisi.");
 		}
-		
+		if(bgt_ppp_kode($param['kodeorg']) or bgt_ppp_kode($param['station']) or (isset($param['mesin']) and bgt_ppp_kode($param['mesin']))){
+			bgt_ppp_tolak();
+		}
+
 		$str="select distinct regional from ".$dbname.".bgt_regional_assignment where kodeunit='".substr($param['kodeorg'],0,4)."' ";
 		$res = fetchdata($str);
 		$region = $res[0]['regional'];
@@ -3287,10 +3294,10 @@ switch ($method) {
 								
 								$wh="";
 								if($param['mesin']!=''){
-									$whr="and `kodeorg` like '".$param['mesin']."%'";
+									$whr="and `kodeorg` like '".$param['mesin']."%'".bgt_ppp_bukan('kodeorg');
 									$wh.="and `kodeorganisasi` like '".$param['mesin']."%'";
 								}else{
-									$whr="and `kodeorg` like '".$param['station']."%'";
+									$whr="and `kodeorg` like '".$param['station']."%'".bgt_ppp_bukan('kodeorg');
 									$wh.="and `induk` = '".$param['station']."'";
 								}
 								

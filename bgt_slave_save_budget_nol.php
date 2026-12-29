@@ -2,6 +2,8 @@
 require_once('master_validation.php');
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array());
 
 $kodeorg=$_POST['kodeorg'];
 $kodebudget=$_POST['kodebudget'];
@@ -9,14 +11,14 @@ $tahunbudget=$_POST['tahunbudget'];
 if($kodebudget=='KAPITAL')
 {
     $str="select kunci,hargatotal as rupiah,jumlah from ".$dbname.".bgt_kapital
-          where kodeunit like '".$kodeorg."%' and tahunbudget='".$tahunbudget."'";
+          where kodeunit like '".$kodeorg."%' and tahunbudget='".$tahunbudget."'".bgt_ppp_bukan('kodeunit');
 }
 else
 {
 if($kodebudget!='')
-    $where=" where kodeorg like '".$kodeorg."%' and tahunbudget='".$tahunbudget."' and kodebudget='".$kodebudget."'";
+    $where=" where kodeorg like '".$kodeorg."%' and tahunbudget='".$tahunbudget."' and kodebudget='".$kodebudget."'".bgt_ppp_bukan('kodeorg');
 else
-    $where=" where kodeorg like '".$kodeorg."%' and tahunbudget='".$tahunbudget."'";
+    $where=" where kodeorg like '".$kodeorg."%' and tahunbudget='".$tahunbudget."'".bgt_ppp_bukan('kodeorg');
 
 $str="select kunci,rupiah,jumlah from ".$dbname.".bgt_budget ".$where;
 }

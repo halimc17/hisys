@@ -4,6 +4,8 @@ require_once('master_validation.php');
 require_once('config/connection.php');
 require_once('lib/nangkoelib.php');
 require_once('lib/zLib.php');
+include_once('lib/bgtKunciPpp.php');
+bgt_ppp_jaga(array('kunci'), array(), 'bgt_budget', array('sesi' => true));
 
 $station   = checkPostGet('station', '');
 $tab=$_POST['tab'];
@@ -90,7 +92,7 @@ if($tab=='0'){
 			exit;
 		}
 		
-		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget0."' and kodeorg like '".$station."%'";
+		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget0."' and kodeorg like '".$station."%'".bgt_ppp_bukan('kodeorg');
 		try{$owlPDO->exec($str);}catch(PDOException $e){echo " Gagal," . addslashes($e->getMessage());}
 		
 		
@@ -150,7 +152,7 @@ if($tab=='tutup'){
 
 
     $str="update ".$dbname.".bgt_budget set tutup = '1'
-        where tahunbudget = '".$tahuntutup."' and tipebudget ='MILL' and kodebudget != 'UMUM' and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'";
+        where tahunbudget = '".$tahuntutup."' and tipebudget ='MILL' and kodebudget != 'UMUM' and kodeorg like '".$_SESSION['empl']['lokasitugas']."%'".bgt_ppp_bukan('kodeorg');
     try{$owlPDO->exec($str); }catch (PDOException $e) {print " Gagal  !: " . $e->getMessage() . "\n"; die(); }
 }
 
@@ -208,7 +210,7 @@ if($tab=='1'){
 			exit;
 		}
 		
-		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget1."' and kodeorg like '".$station."%' and kodebarang='".$kodebarang1."'";
+		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget1."' and kodeorg like '".$station."%' and kodebarang='".$kodebarang1."'".bgt_ppp_bukan('kodeorg');
 		try{$owlPDO->exec($str);}catch(PDOException $e){echo " Gagal," . addslashes($e->getMessage());}
 		
 		$str="select kodeorganisasi, namaorganisasi from ".$dbname.".organisasi where induk = '".$station."'";
@@ -287,7 +289,7 @@ if($tab=='2'){
 			exit;
 		}
 		
-		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget2."' and kodeorg like '".$station."%'";
+		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget2."' and kodeorg like '".$station."%'".bgt_ppp_bukan('kodeorg');
 		try{$owlPDO->exec($str);}catch(PDOException $e){echo " Gagal," . addslashes($e->getMessage());}
 		
 		$str="select kodeorganisasi, namaorganisasi from ".$dbname.".organisasi where induk = '".$station."'";
@@ -419,7 +421,7 @@ if($tab=='3'){
 			exit;
 		}
 		
-		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget3."' and kodeorg like '".$station."%' and kodevhc='".$kodevhc3."'"; //exit("error".$str);
+		$str = "delete from ".$dbname.".bgt_budget where tahunbudget = '".$tahunbudget."'  and tipebudget='".$tipebudget."' and kodebudget='".$kodebudget3."' and kodeorg like '".$station."%' and kodevhc='".$kodevhc3."'".bgt_ppp_bukan('kodeorg'); //exit("error".$str);
 		try{$owlPDO->exec($str);}catch(PDOException $e){echo " Gagal," . addslashes($e->getMessage());}
 		
 		$str="select kodeorganisasi, namaorganisasi from ".$dbname.".organisasi where induk = '".$station."'";
