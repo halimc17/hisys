@@ -300,6 +300,10 @@ function uxl_ubah_isian($p)
 	$vra = array_values($vra);
 	if ($p['bagian'] == 'CAPEX') {
 		$bulan = uxl_ubah_bulan($ambil('bulan'), 'Rp');
+		$total = uxl_ubah_angka($ambil('qty'), 'Qty') * uxl_ubah_angka($ambil('harga'), 'Harga Satuan');
+		if (abs(($bulan === null ? 0 : array_sum($bulan)) - $total) > UXL_TOLERANSI) {
+			throw new UxlException($bulan === null ? 'Bulan beli belum dipilih.' : 'Jumlah Rp per bulan (' . uxl_n(array_sum($bulan)) . ') harus sama dengan Qty x Harga Satuan (' . uxl_n($total) . ').');
+		}
 		return array('akun' => uxl_ubah_teks($ambil('akun'), 'No Akun', 11), 'aset' => uxl_ubah_teks($ambil('aset'), 'Jenis Aset', 6), 'barang' => uxl_ubah_teks($ambil('barang'), 'Kode Barang', 12), 'barangbaru' => $ambil('barangbaru') ? 1 : 0, 'nama' => uxl_ubah_teks($ambil('nama'), 'Nama Item', 200),
 			'spesifikasi' => uxl_ubah_teks($ambil('spesifikasi'), 'Spesifikasi', 200), 'kegunaan' => uxl_ubah_teks($ambil('kegunaan'), 'Keterangan Kegunaan', 300), 'qty' => uxl_ubah_angka($ambil('qty'), 'Qty'), 'harga' => uxl_ubah_angka($ambil('harga'), 'Harga Satuan'),
 			'bulan' => $bulan === null ? array_fill(0, 12, 0) : $bulan);
@@ -1489,7 +1493,7 @@ function uxl_ubah_jumlah($tahun, $unit)
 		} catch (UxlException $e) {
 			continue;
 		}
-		$bar = uxl_ambil("select count(*) as jml, max(waktu) as akhir from bgt_upload_log where tahunbudget=? and kodeunit=? and waktu>?", array($tahun, $u, $waktu));
+		$bar = uxl_ambil("select count(*) as jml, max(waktu) as akhir from bgt_upload_log where tahunbudget=? and kodeunit=? and waktu>? and aksi in ('TAMBAH','UBAH','HAPUS')", array($tahun, $u, $waktu));
 		if ($bar[0]['jml'] > 0) {
 			$hasil[$u] = array((int)$bar[0]['jml'], $bar[0]['akhir']);
 		}
@@ -1507,9 +1511,11 @@ function uxl_ubah_urai($x)
 	$angka = function ($n) {
 		return rtrim(rtrim(number_format((float)$n, 4), '0'), '.');
 	};
+	# rupiah tampil penuh tanpa desimal, sama dengan tampilan lain; fisik/rotasi/qty tetap berdesimal
+	$rupiah = array('tk' => 1, 'material' => 1, 'vrarp' => 1, 'kontrak' => 1, 'harga' => 1);
 	foreach (array('tk' => 'Tenaga Kerja', 'material' => 'Material', 'vrarp' => 'VRA', 'kontrak' => 'Kontrak', 'fisik' => 'Fisik', 'rotasi' => 'Rotasi', 'qty' => 'Qty', 'harga' => 'Harga') as $k => $n) {
 		if (isset($x[$k]) and !is_array($x[$k]) and $x[$k] != 0) {
-			$hasil[$n] = $angka($x[$k]);
+			$hasil[$n] = isset($rupiah[$k]) ? number_format(round((float)$x[$k])) : $angka($x[$k]);
 		}
 	}
 	foreach (array('kendaraan' => 'Kode Kendaraan', 'status' => 'Catatan', 'satuan' => 'Satuan', 'akun' => 'No Akun', 'aset' => 'Jenis Aset', 'barang' => 'Barang', 'nama' => 'Nama', 'spesifikasi' => 'Spesifikasi', 'kegunaan' => 'Kegunaan') as $k => $n) {
@@ -1532,18 +1538,50 @@ function uxl_ubah_urai($x)
 	foreach (isset($x['vra']) ? $x['vra'] : array() as $v) {
 		$hasil['VRA ' . ($v['vhc'] != '' ? $v['vhc'] : $v['jenis']) . ' ' . $v['lokasi']] = $angka($v['hm']) . ' HM/KM';
 	}
-	foreach (array('bulanfisik' => 'Fisik Jan-Des', 'persen' => '% Jan-Des', 'bulan' => 'Rp Jan-Des') as $k => $n) {
-		if (!empty($x[$k]) and array_sum($x[$k]) > 0) {
+	foreach (array('bulanfisik' => 'Fisik per bulan', 'persen' => 'Sebaran', 'bulan' => 'Rp per bulan') as $k => $n) {
+		if (!empty($x[$k]) and is_array($x[$k]) and array_sum($x[$k]) > 0) {
 			# persen tersimpan sebagai pecahan, dari form sebagai persen
 			$kali = ($k == 'persen' and array_sum($x[$k]) < 2) ? 100 : 1;
-			$isi = array();
-			foreach ($x[$k] as $y) {
-				$isi[] = $angka(round($y * $kali, 2));
-			}
-			$hasil[$n] = implode(' / ', $isi);
+			$hasil[$n] = uxl_ubah_sebaran(array_values($x[$k]), $kali, $k == 'persen' ? '%' : ($k == 'bulan' ? 'rp' : ''), $angka);
 		}
 	}
 	return $hasil;
+}
+
+# 12 angka per bulan diringkas: "Rata 12 bulan", "Feb 50%, Jul 50%", atau bulan berisi + yang terbesar
+function uxl_ubah_sebaran($isi, $kali, $jenis, $angka)
+{
+	$nama = array('Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des');
+	$tulis = function ($v) use ($jenis, $angka) {
+		if ($jenis == 'rp') {
+			return number_format(round($v));
+		}
+		return $angka(round($v, $jenis == '%' ? 1 : 2)) . ($jenis == '%' ? '%' : '');
+	};
+	$ada = array();
+	foreach ($isi as $i => $v) {
+		$v = (float)$v * $kali;
+		if (round($v, 4) != 0 and isset($nama[$i])) {
+			$ada[$nama[$i]] = $v;
+		}
+	}
+	if (count($ada) == 0) {
+		return '-';
+	}
+	if (count($ada) == 12 and max($ada) - min($ada) < 0.01 * max(1, abs(max($ada)))) {
+		return 'Rata 12 bulan' . ($jenis == '%' ? '' : ' @ ' . $tulis(reset($ada)));
+	}
+	if (count($ada) <= 4) {
+		$x = array();
+		foreach ($ada as $b => $v) {
+			$x[] = $b . ' ' . $tulis($v);
+		}
+		return implode(', ', $x);
+	}
+	$kunci = array_keys($ada);
+	arsort($ada);
+	$besar = key($ada);
+	return count($kunci) . ' bulan (' . $kunci[0] . '-' . end($kunci) . '), terbesar ' . $besar . ' ' . $tulis($ada[$besar]);
 }
 
 function uxl_ubah_riwayat($tahun, $unit)
@@ -1557,10 +1595,11 @@ function uxl_ubah_riwayat($tahun, $unit)
 	} catch (UxlException $e) {
 		# unitnya sudah dikosongkan, riwayatnya tetap boleh dilihat
 	}
-	$bagian = array('KEGIATAN' => 'Kegiatan', 'UMUM' => 'Biaya Umum', 'CAPEX' => 'Capex', 'VRA' => 'Kendaraan', 'AREAL' => 'Areal');
-	$aksi = array('TAMBAH' => 'Tambah', 'UBAH' => 'Ubah', 'HAPUS' => 'Hapus');
+	$bagian = array('KEGIATAN' => 'Kegiatan', 'UMUM' => 'Biaya Umum', 'CAPEX' => 'Capex', 'VRA' => 'Kendaraan', 'AREAL' => 'Areal', 'BUDGET' => 'Status Budget');
+	$aksi = array('TAMBAH' => 'Tambah', 'UBAH' => 'Ubah', 'HAPUS' => 'Hapus', 'TUTUP' => 'Tutup', 'BUKA' => 'Buka Kembali');
 	$h = "<table class=sortable cellspacing=1 cellpadding=5 border=0 width=100%><thead><tr class=rowheader style=height:25px>";
-	foreach (array('No.', 'Waktu', 'Oleh', 'Aksi', 'Bagian', 'Kode', 'Nama', 'Lama (Rp)', 'Baru (Rp)', 'Selisih (Rp)', 'Yang Berubah', 'Alasan') as $j) {
+	# kolom nilai berisi rupiah; baris Areal (isinya Ha) tidak memakai kolom ini, rinciannya di Yang Berubah
+	foreach (array('No.', 'Waktu', 'Oleh', 'Aksi', 'Bagian', 'Kode', 'Nama', 'Nilai Lama', 'Nilai Baru', 'Selisih', 'Yang Berubah', 'Alasan') as $j) {
 		$h .= '<th align=center>' . $j . '</th>';
 	}
 	$h .= '</tr></thead><tbody>';
@@ -1586,9 +1625,26 @@ function uxl_ubah_riwayat($tahun, $unit)
 				$beda[] = uxl_h($k) . ': ' . uxl_h($x);
 			}
 		}
-		$diganti = ($waktu == '' or $bar['waktu'] < $waktu or ($bar['waktu'] == $waktu and $bar['bagian'] != 'AREAL'));
+		$areal = ($bar['bagian'] == 'AREAL');
+		# Tutup / Buka Kembali: hanya status unit yang berubah, angkanya tidak
+		$status = ($bar['bagian'] == 'BUDGET');
+		if ($status) {
+			$x = json_decode((string)$bar['isilama'], true);
+			$y = json_decode((string)$bar['isibaru'], true);
+			$beda = array('Status: ' . uxl_h(isset($x['status']) ? $x['status'] : '-') . ' &rarr; ' . uxl_h(isset($y['status']) ? $y['status'] : '-')
+				. (isset($y['baris']) ? ' (' . uxl_n($y['baris']) . ' baris)' : ''));
+		}
+		if (count($beda) == 0) {
+			$beda[] = 'Tidak ada perubahan angka';
+		}
+		# Areal: kolom kode berisi waktu upload (penanda versi, dipakai daftar unit), bukan kode untuk dibaca user
+		$kode = ($areal or $status) ? '-' : uxl_h($bar['kode']);
+		$nama = $areal ? 'Areal' : ($status ? 'Status budget' : uxl_h(uxl_utf($bar['nama'])));
+		$nilai = ($areal or $status) ? '<td align=center>-</td><td align=center>-</td><td align=center>-</td>'
+			: '<td align=right nowrap>' . uxl_n($bar['rplama']) . '</td><td align=right nowrap>' . uxl_n($bar['rpbaru']) . '</td><td align=right nowrap>' . uxl_n($bar['rpbaru'] - $bar['rplama']) . '</td>';
+		$diganti = (!$status && ($waktu == '' or $bar['waktu'] < $waktu or ($bar['waktu'] == $waktu and $bar['bagian'] != 'AREAL')));
 		$h .= '<tr class=rowcontent' . ($diganti ? " style='color:#888888;' title='Sudah diganti upload berikutnya'" : '') . '><td align=center>' . ($i + 1) . '</td><td align=center nowrap>' . date('d-m-Y H:i', strtotime($bar['waktu'])) . ($diganti ? '<br><small>sudah diganti upload</small>' : '') . '</td><td>' . uxl_h($bar['namakaryawan'] === null ? $bar['updateby'] : uxl_utf($bar['namakaryawan'])) . '</td><td align=center>' . $aksi[$bar['aksi']] . '</td><td nowrap>'
-			. $bagian[$bar['bagian']] . ($bar['fase'] != '' ? ' ' . uxl_h($bar['fase']) : '') . '</td><td>' . uxl_h($bar['kode']) . '</td><td>' . uxl_h(uxl_utf($bar['nama'])) . '</td><td align=right nowrap>' . uxl_n($bar['rplama']) . '</td><td align=right nowrap>' . uxl_n($bar['rpbaru']) . '</td><td align=right nowrap>' . uxl_n($bar['rpbaru'] - $bar['rplama']) . "</td><td><small>" . implode('<br>', $beda) . '</small></td><td>' . uxl_h(uxl_utf($bar['alasan'])) . '</td></tr>';
+			. $bagian[$bar['bagian']] . ($bar['fase'] != '' ? ' ' . uxl_h($bar['fase']) : '') . '</td><td nowrap>' . $kode . '</td><td>' . $nama . '</td>' . $nilai . "<td><small>" . implode('<br>', $beda) . '</small></td><td>' . uxl_h(uxl_utf($bar['alasan'])) . '</td></tr>';
 	}
 	return $h . '</tbody></table>';
 }

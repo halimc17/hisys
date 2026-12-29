@@ -29,14 +29,15 @@ CLOSE_BOX();
 
 # jenis upload menurut tipe unit PPP yang boleh diakses user; kunci dan nama sama dengan uxl_jenis() di slave
 $namajenis = array('KEBUN' => 'Kebun', 'HOLDING' => 'HO', 'PABRIK' => 'Pabrik', 'KANWIL' => 'RO');
-$unitjenis = array();
+$unitjenis = $namaunit = array();
 $milik = getOrgDetail(1);
 $milik = is_array($milik) ? array_keys($milik) : array();
 if (count($milik) > 0) {
-	$st = $owlPDO->prepare("select kodeorganisasi, tipe from organisasi where induk='PPP' and length(kodeorganisasi)=4 and kodeorganisasi in (" . implode(',', array_fill(0, count($milik), '?')) . ") order by kodeorganisasi");
+	$st = $owlPDO->prepare("select kodeorganisasi, tipe, namaorganisasi from organisasi where induk='PPP' and length(kodeorganisasi)=4 and kodeorganisasi in (" . implode(',', array_fill(0, count($milik), '?')) . ") order by kodeorganisasi");
 	$st->execute($milik);
 	foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $bar) {
 		$unitjenis[$bar['tipe']][] = $bar['kodeorganisasi'];
+		$namaunit[$bar['kodeorganisasi']] = $bar['kodeorganisasi'] . ' - ' . trim($bar['namaorganisasi']);
 	}
 }
 $optJenis = $tanpaunit = '';
@@ -50,7 +51,7 @@ foreach ($namajenis as $kode => $nama) {
 
 echo "<div id=formUpload style='display:none'>";
 OPEN_BOX();
-echo "<div style='display:flex;flex-wrap:wrap;gap:8px;'><fieldset style='flex:1 1 380px;margin:0;'><legend>" . $_SESSION['lang']['form'] . "</legend>
+echo "<div class=uxlTiga><fieldset><legend>" . $_SESSION['lang']['form'] . "</legend>
 	<table border=0>
 		<tr>
 			<td nowrap>" . $_SESSION['lang']['budgetyear'] . "</td><td>:</td>
@@ -88,34 +89,60 @@ echo "<div style='display:flex;flex-wrap:wrap;gap:8px;'><fieldset style='flex:1 
 		</tr>
 	</table>
 	</fieldset>
-	<fieldset style='flex:2 1 480px;margin:0;'><legend>Cara pakai</legend>
-		<ol style='margin:4px 0;padding-left:20px;line-height:1.5;'>
-		<li>Isi Tahun Budget, pilih Jenis, klik Unduh Template, lalu isi di Excel. Kolom berjudul kuning tinggal dipilih dari daftar, kolom abu-abu terisi sendiri.
-			Blok di sheet Areal dan divisi di sheet Produksi sudah terisi dari Setup Blok, tinggal diperiksa dan diisi tonnya.
-			Kalau budget tahun itu sudah pernah diisi, pilih template Terisi untuk merevisi data yang ada, atau Kosong untuk mengisi dari awal.</li>
-		<li>Pilih file lalu klik Preview. Tahun di file harus sama dengan Tahun Budget di form. Baris merah harus diperbaiki di Excel, baris kuning hanya catatan.
-			<ul style='margin:0;padding-left:16px;'>
-			<li>Susunan sheet Kebun sama dengan Excel RAT: per fase, Inti dan Pls (plasma). Semua kegiatan sudah tertulis, cukup isi TK, KONTRAK, dan Fisik per bulan.</li>
-			<li>Sebaran per bulan terisi sendiri: % dari Fisik per bulan, lalu Rp = Biaya x %. Tanpa fisik, isi % sendiri atau kosongkan supaya dibagi rata 12 bulan.</li>
-			<li>Template HO dan RO sama: Biaya_Umum dan Capex. Template Pabrik: Biaya_Pabrik per stasiun, Produksi_Olah, Biaya_Umum, dan Capex. Sheet dan unit jenis lain dilewati.</li>
-			<li>Setelah Preview muncul dashboard budget: ringkasan, grafik, material per barang, VRA per kendaraan, dan produksi. Dashboard yang sudah tersimpan dibuka lewat ikon Lihat di daftar.</li>
-			</ul></li>
-		<li>Klik Simpan. Upload ulang mengganti upload sebelumnya untuk tahun dan unit yang sama, data jenis lain tidak berubah.</li>
-		<li>Salah sedikit tidak perlu upload ulang: klik ikon Edit pada satu unit di daftar, lalu di tab Input pakai ikon Ubah, Hapus, atau tombol Tambah. Dashboard ada di tab Hasil, sisanya di tab Informasi. Budget juga bisa diisi satu per satu tanpa Excel lewat tombol Baru.
-			Setiap perubahan tercatat di Riwayat Perubahan. Kegiatan Kebun baru bisa diisi setelah Areal ada (tombol Areal atau Excel). Produksi, bibit, dan biaya per kendaraan tetap lewat Excel.</li>
-		<li>Bila sudah final, klik ikon Tutup (gembok) di daftar supaya budget tidak bisa diganti lagi.</li>
+	<fieldset><legend>Cara pakai</legend>
+		<ol class=uxlLangkah>
+		<li>Pilih Tahun, Jenis, Template, lalu klik Unduh Template.</li>
+		<li>Isi di Excel: kolom kuning pilih dari daftar, abu-abu otomatis.</li>
+		<li>Pilih file, klik Preview: merah wajib diperbaiki, kuning catatan.</li>
+		<li>Simpan: mengganti upload lama untuk tahun dan unit yang sama.</li>
+		<li>Ubah kecil lewat ikon Edit di Daftar. Final: klik ikon gembok.</li>
 		</ol>
+		<a href=# class=uxlPetunjuk onclick='bukaPetunjuk();return false;'>Petunjuk lengkap</a>
 	</fieldset>
-	<fieldset style='flex:2 1 480px;margin:0;'><legend>Material dan VRA (template Kebun)</legend>
-		<ul style='margin:4px 0;padding-left:20px;line-height:1.5;'>
-		<li>Material: sudah terisi barang yang dipakai 12 bulan terakhir per unit. Isi Kebutuhan 1 Th atau Kebutuhan per bulan, periksa Harga Sat. Yang tidak dipakai dibiarkan kosong.</li>
+	<fieldset><legend>Material dan VRA (template Kebun)</legend>
+		<ul class=uxlLangkah>
+		<li>Material: isi kebutuhan dan cek harga. Bibit di Kebutuhan_Bibit.</li>
+		<li>VRA: isi HM/KM dan biaya. Kendaraan baru pakai kode ...NEW.</li>
+		<li>Alokasi_VRA: bagi HM/KM ke kegiatan, cek di Cek Alokasi VRA.</li>
+		<li>Biaya VRA masuk lewat kegiatan, jadi total tidak dobel.</li>
+		<li>Pabrik: barang dan kendaraan diisi per baris di Biaya_Pabrik.</li>
+		</ul>
+		<a href=# class=uxlPetunjuk onclick='bukaPetunjuk();return false;'>Petunjuk lengkap</a>
+	</fieldset></div>
+	<div id=isiPetunjuk style='display:none'>
+		<div class=uxlPetunjukIsi>
+		<h4>Template</h4>
+		<ul>
+		<li>Blok di sheet Areal dan divisi di sheet Produksi sudah terisi dari Setup Blok, tinggal diperiksa dan diisi tonnya.</li>
+		<li>Kalau budget tahun itu sudah pernah diisi, pilih template Terisi untuk merevisi data yang ada, atau Kosong untuk mengisi dari awal.</li>
+		<li>Susunan sheet Kebun sama dengan Excel RAT: per fase, Inti dan Pls (plasma). Semua kegiatan sudah tertulis, cukup isi TK, KONTRAK, dan Fisik per bulan.</li>
+		<li>Sebaran per bulan terisi sendiri: % dari Fisik per bulan, lalu Rp = Biaya x %. Tanpa fisik, isi % sendiri atau kosongkan supaya dibagi rata 12 bulan.</li>
+		<li>Template HO dan RO sama: Biaya_Umum dan Capex. Template Pabrik: Biaya_Pabrik per stasiun, Produksi_Olah, Biaya_Umum, dan Capex. Sheet dan unit jenis lain dilewati.</li>
+		</ul>
+		<h4>Preview dan Simpan</h4>
+		<ul>
+		<li>Tahun di file harus sama dengan Tahun Budget di form. Baris merah harus diperbaiki di Excel lalu di-preview lagi, baris kuning hanya catatan.</li>
+		<li>Setelah Preview muncul dashboard budget: ringkasan, grafik, material per barang, VRA per kendaraan, dan produksi.</li>
+		<li>Upload ulang mengganti upload sebelumnya untuk tahun dan unit yang sama, termasuk yang diinput dan diubah di sistem. Data jenis lain tidak berubah.</li>
+		</ul>
+		<h4>Sesudah disimpan</h4>
+		<ul>
+		<li>Klik ikon Edit pada satu unit di Daftar: tab Input untuk Ubah, Hapus, atau Tambah; tab Hasil untuk dashboard; tab Informasi untuk Pengajuan Baru, VRA, Areal, dan Riwayat Perubahan.</li>
+		<li>Budget juga bisa diisi tanpa Excel: tombol Baru, pilih Tahun, Jenis, dan Unit, lalu Buka Rincian.</li>
+		<li>Kegiatan Kebun baru bisa diisi setelah Areal ada (tombol Areal atau Excel). Produksi, bibit, dan biaya per kendaraan tetap lewat Excel.</li>
+		<li>Bila sudah final, klik ikon Tutup (gembok) di Daftar supaya budget tidak bisa diganti lagi.</li>
+		</ul>
+		<h4>Material dan VRA</h4>
+		<ul>
+		<li>Material sudah terisi barang yang dipakai 12 bulan terakhir per unit. Isi Kebutuhan 1 Th atau Kebutuhan per bulan, periksa Harga Sat. Yang tidak dipakai dibiarkan kosong.</li>
 		<li>VRA: kendaraan aktif sudah terisi, sama dengan REKAP RAT VRA PER UNIT. Isi TOTAL HM, KM dan biayanya, Rp/HM terhitung sendiri. Kode Alat diisi dari master kendaraan. Yang belum dibeli memakai kode sementara: kode unit, 3 angka, lalu NEW.</li>
 		<li>Alokasi_VRA: isi HM/KM per kegiatan dan divisi atau unit. Biayanya masuk sendiri ke kolom VRA di sheet fase dan Biaya_Umum. Sheet Cek Alokasi VRA menunjukkan yang belum dialokasikan.</li>
 		<li>Budget per kendaraan ikut tersimpan ke Budget Traksi. Total budget tidak dobel karena biaya itu dihitung lewat kegiatan.</li>
 		<li>Bibit diisi di sheet Kebutuhan_Bibit (pokok dan harga), jangan diisi lagi di sheet Material.</li>
 		<li>Template Pabrik: barang dan kendaraan tetap diisi per baris di sheet Biaya_Pabrik.</li>
 		</ul>
-	</fieldset></div>";
+		</div>
+	</div>";
 CLOSE_BOX();
 echo "</div>";
 
@@ -123,9 +150,33 @@ echo "</div>";
 $optInput = '';
 foreach ($namajenis as $kode => $nama) {
 	if (isset($unitjenis[$kode]) and $kode != 'PABRIK') {
-		$optInput .= "<option value='" . $kode . "' data-unit='" . htmlspecialchars(implode(', ', $unitjenis[$kode]), ENT_QUOTES, 'UTF-8') . "'>" . $nama . "</option>";
+		$label = array();
+		foreach ($unitjenis[$kode] as $u) {
+			$label[] = $namaunit[$u];
+		}
+		# data-nama: teks pilihan unit (kode - nama), urutannya sama dengan data-unit
+		$optInput .= "<option value='" . $kode . "' data-unit='" . htmlspecialchars(implode(', ', $unitjenis[$kode]), ENT_QUOTES, 'UTF-8') . "' data-nama='" . htmlspecialchars(implode('|', $label), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "'>" . $nama . "</option>";
 	}
 }
+# gaya A (sama dengan Lihat): kotak putih bergaris tipis, judul navy, baris tabel putih. Hanya tampilan, isi dan fungsinya tetap.
+echo "<style>
+	#isiRincian div[data-panel]{background-color:#EEF3F8;}
+	#isiRincian fieldset,#wadahForm fieldset,#pilihBaru fieldset,#hasilPreview fieldset{background-color:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;box-shadow:none;padding:8px 12px 10px;margin:0 0 12px;}
+	#isiRincian legend,#wadahForm legend,#pilihBaru legend,#hasilPreview legend{height:auto;background:none;padding:0 4px;margin:0;border-radius:0;color:#275370;font-size:13px;}
+	#isiRincian tr.rowcontent,#wadahForm tr.rowcontent,#daftarBudget tr.rowcontent,#hasilPreview tr.rowcontent[data-jenis=biasa]{background-color:#FFFFFF;}
+	#isiRincian tr.rowcontent:hover,#wadahForm tr.rowcontent:hover,#daftarBudget tr.rowcontent:hover{background-color:#EAF2FB;}
+	#isiRincian details>summary{border-radius:4px;}
+	.uxlTiga{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch;}
+	.uxlTiga>fieldset{margin:0;min-width:0;background-color:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;box-shadow:none;padding:8px 12px 10px;}
+	.uxlTiga legend{height:auto;background:none;padding:0 4px;margin:0;border-radius:0;color:#275370;font-size:13px;}
+	ol.uxlLangkah{list-style:decimal inside;margin:6px 0 4px;padding-left:4px;line-height:1.9;}
+	ul.uxlLangkah{list-style:disc inside;margin:6px 0 4px;padding-left:4px;line-height:1.9;}
+	.uxlLangkah li{display:list-item;list-style:inherit;list-style-position:inside;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+	.uxlPetunjuk{color:#1F6FB2;font-size:11px;}
+	.uxlPetunjukIsi{padding:4px 10px;line-height:1.5;font-size:12px;}
+	.uxlPetunjukIsi h4{margin:10px 0 2px;color:#275370;}
+	@media (max-width:1100px){.uxlTiga{grid-template-columns:1fr;}.uxlLangkah li{white-space:normal;}}
+</style>";
 echo "<div id=kotakKerja style='display:none'>";
 OPEN_BOX();
 echo "<div id=pilihBaru style='display:none'><fieldset style='margin:0 0 8px;'><legend>Isi Budget di Sistem</legend>
@@ -140,19 +191,14 @@ echo "<div id=pilihBaru style='display:none'><fieldset style='margin:0 0 8px;'><
 		</tr>
 		<tr>
 			<td>" . $_SESSION['lang']['unit'] . "</td><td>:</td>
-			<td><select id=unitInput onchange=tutupForm() style='width:150px;'></select></td>
-		</tr>
-		<tr>
-			<td>Bagian</td><td>:</td>
-			<td><select id=bagianInput onchange=tutupForm() style='width:150px;'></select></td>
+			<td><select id=unitInput style='width:320px;'></select></td>
 		</tr>
 		<tr>
 			<td></td><td></td>
-			<td><button class=mybutton onclick=bukaFormBaru()>Buka Form</button> <button class=mybutton onclick=daftarUpload()>Batal</button></td>
+			<td><button class=mybutton onclick=bukaFormBaru()>Buka Rincian</button> <button class=mybutton onclick=daftarUpload()>Batal</button></td>
 		</tr>
 	</table>
-	<small>Satu kali simpan = satu baris (satu kegiatan pada satu fase, satu akun Biaya Umum, atau satu barang Capex). Sesudah disimpan, Rincian unit itu terbuka untuk menambah baris berikutnya.
-	Budget Pabrik hanya lewat Upload Excel.</small>
+	<small>Unit yang belum punya budget juga bisa dipilih. Budget Pabrik hanya lewat Upload Excel.</small>
 	</fieldset></div>
 	<div id=wadahForm style='display:none'></div>
 	<div id=isiRincian></div>";

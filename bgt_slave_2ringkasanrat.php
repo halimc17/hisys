@@ -125,10 +125,13 @@ function rrt_html_ringkasan($d)
 {
 	$lebar = 5 + count($d['kolom']) + count($d['kolomunit']);
 	$h = '<div><b>RINGKASAN RAT ' . strtoupper($d['namajenis']) . ' ' . RRT_PT . ' ' . $d['tahun'] . '</b><br>' . rrt_h(rrt_judul_filter($d)) . '</div>';
+	# catatan di layar digabung jadi satu baris pendek (PDF dan Excel tetap memakai catatan lengkap)
+	$cat = array();
 	foreach (rrt_catatan($d) as $c) {
-		$h .= '<div><small>' . rrt_h($c) . '</small></div>';
+		$cat[] = rrt_h($c);
 	}
-	$h .= '<div><small>Klik nama biaya untuk melihat rincian per akun dan ' . ($d['jenis'] == 'PABRIK' ? 'stasiun, klik TBS Olah untuk ton per bulan' : 'kegiatan' . ($d['jenis'] == 'KEBUN' ? ', klik Produksi TBS untuk ton per divisi per bulan' : '')) . '.</small></div>';
+	$cat[] = 'Klik nama biaya untuk rincian' . ($d['jenis'] == 'PABRIK' ? ', klik TBS Olah untuk ton per bulan' : ($d['jenis'] == 'KEBUN' ? ', klik Produksi TBS untuk ton per divisi' : '')) . '.';
+	$h .= "<div style='margin:2px 0 6px;color:#555555;line-height:1.5;'><small>" . implode(' &middot; ', $cat) . '</small></div>';
 	$h .= '<table class=sortable cellpadding=4 cellspacing=1 border=0 width=100%><thead><tr class=rowheader><th align=center>Uraian</th><th align=center>Satuan</th>' . rrt_kepala_html($d) . rrt_unit_html($d) . '</tr></thead><tbody>';
 	foreach (rrt_ringkasan($d) as $b) {
 		if ($b[0] == 'bagian') {

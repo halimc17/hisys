@@ -113,6 +113,16 @@ switch ($method) {
 		}
 		break;
 
+	case 'kodebaru':
+		uxl_siapkan();
+		list($tahun, $unit) = uxl_param_unit();
+		try {
+			echo 'OK####' . json_encode(uxl_kode_baru((int)$tahun, uxl_param_jenis(), $unit));
+		} catch (Exception $e) {
+			exit('Warning : ' . uxl_pesan($e));
+		}
+		break;
+
 	case 'rinciantab':
 		uxl_siapkan();
 		list($tahun, $unit) = uxl_param_unit();
@@ -126,6 +136,16 @@ switch ($method) {
 	case 'tarik':
 		uxl_siapkan();
 		uxl_tarik_excel('Budget_', '');
+		break;
+
+	case 'excelringkas':
+		uxl_siapkan();
+		list($tahun, $jenis, $unit) = uxl_param_tarik();
+		try {
+			uxl_excel_ringkas($tahun, $jenis, $unit);
+		} catch (Exception $e) {
+			exit('Error : ' . uxl_pesan($e));
+		}
 		break;
 
 	case 'pdf':
@@ -197,7 +217,11 @@ switch ($method) {
 		}
 		try {
 			$owlPDO->beginTransaction();
-			uxl_tutup($tahun, $unit);
+			$jml = uxl_tutup($tahun, $unit);
+			# tabel riwayat versi lama belum punya aksi TUTUP: tutup tetap jalan seperti sebelumnya, hanya tidak tercatat
+			if (uxl_status_ada_log()) {
+				uxl_status_catat($tahun, $unit, 'TUTUP', $jml, '');
+			}
 			$owlPDO->commit();
 		} catch (Exception $e) {
 			if ($owlPDO->inTransaction()) {
@@ -206,6 +230,37 @@ switch ($method) {
 			exit('Error : ' . uxl_pesan($e));
 		}
 		echo 'OK####Budget upload ' . $tahun . ' unit ' . $unit . ' sudah ditutup.';
+		break;
+
+	# membalik Tutup untuk satu unit; haknya sama dengan Tutup (setup_posting budget) dan alasannya wajib dicatat di Riwayat
+	case 'buka':
+		list($tahun, $unit) = uxl_param_unit();
+		if (!uxl_boleh_tutup()) {
+			exit('Warning : Jabatan anda tidak terdaftar untuk membuka kembali budget.');
+		}
+		try {
+			$alasan = uxl_ubah_teks(checkPostGet('alasan', ''), 'Alasan', 200);
+		} catch (UxlException $e) {
+			exit('Warning : ' . uxl_pesan($e));
+		}
+		if (mb_strlen($alasan, 'UTF-8') < 5) {
+			exit('Warning : Alasan buka kembali wajib diisi (minimal 5 huruf).');
+		}
+		if (!uxl_status_ada_log()) {
+			exit('Warning : Tabel riwayat bgt_upload_log belum versi terbaru (aksi TUTUP/BUKA). Minta tim IT menambahkannya dulu, supaya alasan buka kembali tercatat.');
+		}
+		try {
+			$owlPDO->beginTransaction();
+			$jml = uxl_buka($tahun, $unit);
+			uxl_status_catat($tahun, $unit, 'BUKA', $jml, $alasan);
+			$owlPDO->commit();
+		} catch (Exception $e) {
+			if ($owlPDO->inTransaction()) {
+				$owlPDO->rollBack();
+			}
+			exit('Error : ' . uxl_pesan($e));
+		}
+		echo 'OK####Budget upload ' . $tahun . ' unit ' . $unit . ' dibuka kembali (' . number_format($jml) . ' baris). Alasannya tercatat di Riwayat.';
 		break;
 
 	case 'ubahform':
@@ -3416,12 +3471,56 @@ function uxl_tutup($tahun, $unit)
 	if ($bar[0]['kosong'] > 0) {
 		throw new UxlException('Masih ada ' . $bar[0]['kosong'] . ' baris yang belum disebarkan per bulan.');
 	}
-	uxl_query("update bgt_blok b set b.closed='1', b.lastupdate=b.lastupdate where b.tahunbudget=? and left(b.kodeblok,4)=? and " . uxl_syarat_blok(), array($tahun, $unit, UXL_TANDA, UXL_TANDA));
-	uxl_query("update bgt_produksi_pks b set b.tutup='1', b.lastupdate=b.lastupdate where b.tahunbudget=? and b.millcode=? and " . uxl_syarat_olah(), array($tahun, $unit));
-	uxl_query("update bgt_vhc_jam j set j.tutup='1', j.lastupdate=j.lastupdate where j.tahunbudget=? and left(j.kodetraksi,4)=? and " . uxl_syarat_jam(), array($tahun, $unit));
-	uxl_query("update bgt_budget set tutup='1' where tahunbudget=? and left(kodeorg,4)=? and keterangan2=? and pta='BGT'", $isi);
-	uxl_query("update bgt_kapital set tutup='1' where tahunbudget=? and kodeunit=? and keterangan2=? and pta='BGT'", $isi);
-	uxl_query("update bgt_produksi_kebun set tutup='1' where tahunbudget=? and kodeunit=? and jenisbudget=?", $isi);
+	return uxl_status_ubah($tahun, $unit, '1');
+}
+
+function uxl_buka($tahun, $unit)
+{
+	if (count(uxl_sudah_tutup($tahun, array($unit))) == 0) {
+		throw new UxlException('Budget ' . $tahun . ' unit ' . $unit . ' belum ditutup.');
+	}
+	return uxl_status_ubah($tahun, $unit, '0');
+}
+
+# dipakai Tutup ('1') dan Buka Kembali ('0'), supaya yang dibuka persis yang dikunci.
+# lastupdate tidak boleh ikut berubah: waktu upload unit (uxl_ubah_waktu) dan pengenal baris blok, TBS olah, dan jam membacanya.
+# Karena itu blok, TBS olah, dan jam diubah lebih dulu, selagi baris budget dan capex masih seperti saat upload.
+function uxl_status_ubah($tahun, $unit, $status)
+{
+	$isi = array($tahun, $unit, UXL_TANDA);
+	$jml = 0;
+	$jml += uxl_query("update bgt_blok b set b.closed='" . $status . "', b.lastupdate=b.lastupdate where b.tahunbudget=? and left(b.kodeblok,4)=? and " . uxl_syarat_blok(), array($tahun, $unit, UXL_TANDA, UXL_TANDA))->rowCount();
+	$jml += uxl_query("update bgt_produksi_pks b set b.tutup='" . $status . "', b.lastupdate=b.lastupdate where b.tahunbudget=? and b.millcode=? and " . uxl_syarat_olah(), array($tahun, $unit))->rowCount();
+	$jml += uxl_query("update bgt_vhc_jam j set j.tutup='" . $status . "', j.lastupdate=j.lastupdate where j.tahunbudget=? and left(j.kodetraksi,4)=? and " . uxl_syarat_jam(), array($tahun, $unit))->rowCount();
+	$jml += uxl_query("update bgt_budget set tutup='" . $status . "', lastupdate=lastupdate where tahunbudget=? and left(kodeorg,4)=? and keterangan2=? and pta='BGT'", $isi)->rowCount();
+	$jml += uxl_query("update bgt_kapital set tutup='" . $status . "', lastupdate=lastupdate where tahunbudget=? and kodeunit=? and keterangan2=? and pta='BGT'", $isi)->rowCount();
+	$jml += uxl_query("update bgt_produksi_kebun set tutup='" . $status . "', lastupdate=lastupdate where tahunbudget=? and kodeunit=? and jenisbudget=?", $isi)->rowCount();
+	return $jml;
+}
+
+# tabel riwayat sudah punya aksi TUTUP/BUKA dan bagian BUDGET (versi lama belum)
+function uxl_status_ada_log()
+{
+	static $ada = null;
+	if ($ada === null) {
+		$ada = false;
+		if (uxl_ada_log()) {
+			$tipe = array();
+			foreach (uxl_ambil("select column_name as kolom, column_type as tipe from information_schema.columns where table_schema=database() and table_name='bgt_upload_log' and column_name in ('aksi','bagian')") as $bar) {
+				$tipe[strtolower($bar['kolom'])] = $bar['tipe'];
+			}
+			$ada = (isset($tipe['aksi'], $tipe['bagian']) and strpos($tipe['aksi'], "'BUKA'") !== false and strpos($tipe['aksi'], "'TUTUP'") !== false and strpos($tipe['bagian'], "'BUDGET'") !== false);
+		}
+	}
+	return $ada;
+}
+
+function uxl_status_catat($tahun, $unit, $aksi, $jml, $alasan)
+{
+	$lama = $aksi == 'TUTUP' ? 'Terbuka' : 'Ditutup';
+	$baru = $aksi == 'TUTUP' ? 'Ditutup' : 'Terbuka';
+	uxl_query("insert into bgt_upload_log (tahunbudget,kodeunit,bagian,aksi,fase,kode,nama,rplama,rpbaru,isilama,isibaru,alasan,updateby,waktu) values (" . uxl_tanya(13) . ",now())", array(
+		$tahun, $unit, 'BUDGET', $aksi, '', '', 'Status budget', 0, 0, json_encode(array('status' => $lama)), json_encode(array('status' => $baru, 'baris' => (int)$jml)), uxl_db($alasan), $_SESSION['standard']['userid']));
 }
 
 /*
@@ -6417,7 +6516,272 @@ function uxl_material_tersimpan($simpan, $awal)
 }
 
 /*
- * PDF dashboard. Isinya sama dengan uxl_dasbor(), angkanya dari fungsi rrt_* yang sama; bentuk halamannya di lib/bgtRatPdf.php.
+ * Excel Ringkasan dari Lihat: sheet Ringkasan (kartu, kelompok, per bulan, semua kegiatan per kelompok) dan sheet Rincian per kelompok, akun, kegiatan.
+ * Angkanya dari fungsi yang sama dengan Lihat dan PDF. Bukan template upload: Excel untuk upload ulang tetap lewat method=tarik.
+ */
+function uxl_excel_ringkas($tahun, $jenis, $unit)
+{
+	require_once('dompdf/PHPExcel.php');
+	$syarat = uxl_syarat_dasbor();
+	$d = rrt_data($tahun, $jenis, $unit, false, '', array('tanpaaktual' => true, 'lengkap' => true, 'syarat' => $syarat));
+	$baris = rrt_ringkasan($d);
+	$semua = rrt_rincian_lengkap($d);
+	$a = uxl_angka_utama($baris, $d['tahun']);
+	$total = $a['total'];
+	list($bagian, $kecil, $intiplasma) = uxl_kartu_utama($d, $baris);
+	$persen = function ($x) use ($total) {
+		return $total != 0 ? $x / $total : 0;
+	};
+	$xls = new PHPExcel();
+	$xls->getDefaultStyle()->getFont()->setName('Arial')->setSize(9);
+	$rp = '#,##0;-#,##0;"-"';
+	$pc = '0.0%;-0.0%;"-"';
+	$garis = array('borders' => array('allborders' => array('style' => PHPExcel_Style_Border::BORDER_THIN, 'color' => array('rgb' => 'C9D6E3'))));
+	$kepala = array('font' => array('bold' => true, 'color' => array('rgb' => 'FFFFFF')), 'fill' => array('type' => PHPExcel_Style_Fill::FILL_SOLID, 'color' => array('rgb' => '275370')),
+		'alignment' => array('horizontal' => PHPExcel_Style_Alignment::HORIZONTAL_CENTER, 'vertical' => PHPExcel_Style_Alignment::VERTICAL_CENTER, 'wrap' => true));
+	$judulbagian = function ($s, $sel, $teks) {
+		$s->setCellValue($sel, $teks);
+		$s->getStyle($sel)->getFont()->setBold(true)->setSize(11)->getColor()->setRGB('275370');
+	};
+	# tulis satu tabel mulai baris $r: judul kolom lalu isi; $format per kolom (null = teks). Hasil: baris berikutnya
+	$tabel = function ($s, $r, $kolom, $isi, $format, $tebal = array()) use ($garis, $kepala) {
+		$akhir = PHPExcel_Cell::stringFromColumnIndex(count($kolom) - 1);
+		foreach ($kolom as $i => $k) {
+			$s->setCellValueByColumnAndRow($i, $r, $k);
+		}
+		$s->getStyle('A' . $r . ':' . $akhir . $r)->applyFromArray($kepala);
+		$awal = $r;
+		foreach ($isi as $n => $b) {
+			$r++;
+			foreach ($b as $i => $x) {
+				if ($x === null or $x === '') {
+					continue;
+				}
+				if ($format[$i] === null) {
+					$s->getCellByColumnAndRow($i, $r)->setValueExplicit((string)$x, PHPExcel_Cell_DataType::TYPE_STRING);
+				} else {
+					$s->setCellValueByColumnAndRow($i, $r, (float)$x);
+				}
+			}
+			if (in_array($n, $tebal, true)) {
+				$s->getStyle('A' . $r . ':' . $akhir . $r)->applyFromArray(array('font' => array('bold' => true), 'fill' => array('type' => PHPExcel_Style_Fill::FILL_SOLID, 'color' => array('rgb' => 'EEF3F8'))));
+			}
+		}
+		if ($r > $awal) {
+			foreach ($format as $i => $f) {
+				if ($f !== null) {
+					$k = PHPExcel_Cell::stringFromColumnIndex($i);
+					$s->getStyle($k . ($awal + 1) . ':' . $k . $r)->getNumberFormat()->setFormatCode($f);
+				}
+			}
+		}
+		$s->getStyle('A' . $awal . ':' . $akhir . $r)->applyFromArray($garis);
+		return $r + 2;
+	};
+
+	# --- sheet Ringkasan ---
+	$s = $xls->getActiveSheet();
+	$s->setTitle('Ringkasan');
+	$s->setCellValue('A1', str_replace(' | ', ' - ', uxl_judul_lihat($d)));
+	$s->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setRGB('275370');
+	$s->setCellValue('A2', str_replace(' | ', ' - ', uxl_info_status($tahun, $unit, $syarat)) . ' - dicetak ' . date('d-m-Y H:i'));
+	$s->getStyle('A2')->getFont()->setItalic(true)->getColor()->setRGB('6B7F8F');
+	$r = 3;
+	foreach (uxl_catatan_dasbor($tahun, $jenis, $unit, $syarat) as $x) {
+		$s->setCellValue('A' . $r, $x);
+		$s->getStyle('A' . $r)->getFont()->setItalic(true)->getColor()->setRGB('7D6608');
+		$r++;
+	}
+	$r++;
+	$judulbagian($s, 'A' . $r, 'Angka utama');
+	$isi = array(array('Total Budget ' . $d['tahun'], $total, 1, ''));
+	foreach ($bagian as $j => $x) {
+		$isi[] = array('   ' . $j, $x, $persen($x), '');
+	}
+	if ($intiplasma != '') {
+		foreach ($kartuisi = uxl_isi_dasbor($d, $baris)['kartu'] as $x) {
+			if ($x[0] == 'Inti' or $x[0] == 'Plasma') {
+				$isi[] = array('   ' . $x[0], (float)$x[1], $persen((float)$x[1]), '');
+			}
+		}
+	}
+	$angkakecil = array('Biaya per Ha TM' => array($a['perha'], 'Rp/Ha'), 'Biaya per kg TBS' => array($a['perkg'], 'Rp/kg'), 'Biaya per kg TBS olah' => array($a['perkg'], 'Rp/kg'));
+	foreach ($kecil as $k) {
+		if (isset($angkakecil[$k[0]])) {
+			$isi[] = array($k[0] . ' (' . $angkakecil[$k[0]][1] . ')', $angkakecil[$k[0]][0], null, str_replace(' | ', ', ', $k[2]));
+		}
+	}
+	if ($jenis == 'KEBUN') {
+		foreach (array('Luas TM (Ha)' => $a['tm'], 'Luas TBM (Ha)' => $a['tbm'], 'Rencana TB (Ha)' => $a['tb'], 'Produksi TBS (ton)' => $a['ton']) as $j => $x) {
+			$isi[] = array($j, $x, null, '');
+		}
+	} else if ($jenis == 'PABRIK') {
+		$kartuisi = array();
+		foreach (uxl_isi_dasbor($d, $baris)['kartu'] as $x) {
+			$kartuisi[$x[0]] = (float)$x[1];
+		}
+		foreach (array('TBS olah (ton)' => $a['ton'], 'CPO (ton)' => isset($kartuisi['CPO']) ? $kartuisi['CPO'] : 0, 'PK (Kernel) (ton)' => isset($kartuisi['PK (Kernel)']) ? $kartuisi['PK (Kernel)'] : 0) as $j => $x) {
+			$isi[] = array($j, $x, null, '');
+		}
+	}
+	$r0 = $r + 1;
+	$r = $tabel($s, $r + 1, array('Uraian', 'Nilai', '% dari total', 'Keterangan'), $isi, array(null, $rp, $pc, null), array(0));
+	# luas, produksi, dan Rp/kg pakai desimal
+	for ($i = $r0 + 1; $i < $r - 1; $i++) {
+		$u = (string)$s->getCell('A' . $i)->getValue();
+		if (preg_match('/\((Ha|ton|Rp\/kg)\)$/', $u)) {
+			$s->getStyle('B' . $i)->getNumberFormat()->setFormatCode('#,##0.00;-#,##0.00;"-"');
+		}
+	}
+
+	$judulbagian($s, 'A' . $r, 'Budget per kelompok');
+	$isi = array();
+	foreach ($semua as $f => $x) {
+		$v = rrt_total_baris(end($x['baris']));
+		if (abs($v) >= 0.5) {
+			$isi[] = array($x['nama'], $v, $persen($v));
+		}
+	}
+	$isi[] = array('Total', $total, 1);
+	$r = $tabel($s, $r + 1, array('Kelompok', 'Total (Rp)', '% dari total'), $isi, array(null, $rp, $pc), array(count($isi) - 1));
+
+	$judulbagian($s, 'A' . $r, 'Budget per bulan (Rp)');
+	$bulan = rrt_bulanan($d);
+	$nama = array_map('ucfirst', uxl_bulan());
+	$isi = array();
+	foreach (array('Biaya (tanpa Capex)' => 'Biaya', 'Capex' => 'Capex', 'Total' => 'Total') as $k => $j) {
+		$isi[] = array_merge(array($j), array_values($bulan[$k]), array(array_sum($bulan[$k])));
+	}
+	$r = $tabel($s, $r + 1, array_merge(array('Uraian'), $nama, array('Setahun')), $isi, array_merge(array(null), array_fill(0, 13, $rp)), array(2));
+
+	list($jml, $rpbaru, $perjenis) = uxl_baru_ringkas(uxl_usulan_data($d));
+	if ($jml > 0) {
+		$rinci = array();
+		foreach ($perjenis as $j => $x) {
+			$rinci[] = $j . ' ' . uxl_n($x[0]) . ' (Rp ' . uxl_n($x[1]) . ')';
+		}
+		$s->setCellValue('A' . $r, 'BARU: ' . uxl_n($jml) . ' kode belum ada di sistem (Rp ' . uxl_n($rpbaru) . '): ' . implode(', ', $rinci));
+		$s->getStyle('A' . $r)->getFont()->setItalic(true)->getColor()->setRGB('7A5D00');
+		$r += 2;
+	}
+	# semua kegiatan per kelompok (Biaya Umum per akun, Capex per barang), sama dengan PDF Ringkas
+	$judulbagian($s, 'A' . $r, 'Semua kegiatan per kelompok (Biaya Umum per akun, Capex per barang)');
+	$isi = $tebal = array();
+	$jumlah = 0;
+	foreach ($semua as $f => $x) {
+		$sub = rrt_total_baris(end($x['baris']));
+		if (abs($sub) < 0.5) {
+			continue;
+		}
+		$daftar = array_filter($x['baris'], function ($b) {
+			return $b[0] == 'biasa';
+		});
+		if (count($daftar) == 0) {
+			$daftar = array_filter($x['baris'], function ($b) {
+				return $b[0] == 'jumlah';
+			});
+		}
+		$tebal[] = count($isi);
+		$isi[] = array($x['nama'], '', null, null);
+		foreach ($daftar as $b) {
+			$v = rrt_total_baris($b);
+			if (abs($v) < 0.5) {
+				continue;
+			}
+			$baru = rrt_baru($b[2]);
+			$isi[] = array($b[1], $baru ? substr($b[2], 7) . ' [BARU]' : $b[2], $v, $persen($v));
+		}
+		$tebal[] = count($isi);
+		$isi[] = array('', 'Subtotal ' . $x['nama'], $sub, $persen($sub));
+		$jumlah += $sub;
+	}
+	$tebal[] = count($isi);
+	$isi[] = array('', 'TOTAL BUDGET', $jumlah, $persen($jumlah));
+	$r = $tabel($s, $r + 1, array('Kode', 'Nama Kegiatan / Akun / Barang', 'Total (Rp)', '% dari total'), $isi, array(null, null, $rp, $pc), $tebal);
+	$s->setCellValue('A' . ($r - 1), uxl_pembagi());
+	$s->getStyle('A' . ($r - 1))->getFont()->setItalic(true)->getColor()->setRGB('6B7F8F');
+	$s->getColumnDimension('A')->setWidth(34);
+	$s->getColumnDimension('B')->setWidth(42);
+	foreach (range('C', 'N') as $k) {
+		$s->getColumnDimension($k)->setWidth(17);
+	}
+	$s->getColumnDimension('D')->setWidth(22);
+	$s->freezePane('A4');
+	$s->getPageSetup()->setOrientation(PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE)->setPaperSize(PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0);
+
+	# --- sheet Rincian ---
+	$s = $xls->createSheet();
+	$s->setTitle('Rincian');
+	$s->setCellValue('A1', str_replace(' | ', ' - ', uxl_judul_lihat($d)) . ' - rincian per kelompok, akun, kegiatan');
+	$s->getStyle('A1')->getFont()->setBold(true)->setSize(12)->getColor()->setRGB('275370');
+	$s->setCellValue('A2', uxl_pembagi() . ' % = terhadap total kelompoknya.');
+	$s->getStyle('A2')->getFont()->setItalic(true)->getColor()->setRGB('6B7F8F');
+	$komponen = rrt_komponen();
+	$adalain = false;
+	foreach ($semua as $x) {
+		$adalain = ($adalain or !empty(end($x['baris'])[6]['LAIN']));
+	}
+	if (!$adalain) {
+		unset($komponen['LAIN']);
+	}
+	$kolom = array_merge(array('Kelompok', 'No. Akun', 'Kode', 'Nama', 'Total (Rp)', '%', 'Rp/Ha'), array_values($komponen), array('Fisik', 'Satuan', 'Rp/Satuan'), $nama);
+	$format = array_merge(array(null, null, null, null, $rp, $pc, $rp), array_fill(0, count($komponen), $rp), array('#,##0.00;-#,##0.00;"-"', null, $rp), array_fill(0, 12, $rp));
+	$isi = $tebal = array();
+	foreach ($semua as $f => $x) {
+		$jumlah = rrt_total_baris(end($x['baris']));
+		if (abs($jumlah) < 0.5) {
+			continue;
+		}
+		foreach ($x['baris'] as $b) {
+			$v = rrt_total_baris($b);
+			$akun = $b[0] == 'jumlah';
+			$jumlahbaris = $b[0] == 'total';
+			$baru = rrt_baru($b[2]);
+			$baris1 = array($x['nama'], $akun ? $b[1] : '', $akun || $jumlahbaris ? '' : $b[1], $jumlahbaris ? 'TOTAL ' . strtoupper($x['nama']) : ($baru ? substr($b[2], 7) . ' [BARU]' : $b[2]), $v, $jumlah != 0 ? $v / $jumlah : 0, $b['rpha']);
+			foreach ($komponen as $k => $n) {
+				$baris1[] = $f == 'CAPEX' ? null : (isset($b[6][$k]) ? $b[6][$k] : 0);
+			}
+			$biasa = $b[0] == 'biasa';
+			array_push($baris1, $biasa ? $b['fisik'] : null, $biasa ? $b[3] : '', $biasa ? $b['rpsat'] : null);
+			$isi[] = array_merge($baris1, array_values($b['bulan']));
+			if (!$biasa) {
+				$tebal[] = count($isi) - 1;
+			}
+		}
+	}
+	$isi[] = array_merge(array('', '', '', 'TOTAL BUDGET', $total), array_fill(0, count($kolom) - 5, null));
+	$tebal[] = count($isi) - 1;
+	foreach ($bulan['Total'] as $i => $x) {
+		$isi[count($isi) - 1][count($kolom) - 12 + $i] = $x;
+	}
+	$tabel($s, 4, $kolom, $isi, $format, $tebal);
+	foreach ($kolom as $i => $k) {
+		$s->getColumnDimension(PHPExcel_Cell::stringFromColumnIndex($i))->setWidth($k == 'Nama' ? 46 : ($k == 'Kelompok' ? 16 : (in_array($k, array('No. Akun', 'Kode', 'Satuan', '%')) ? 11 : 15)));
+	}
+	$s->freezePane('E5');
+	$s->setAutoFilter('A4:' . PHPExcel_Cell::stringFromColumnIndex(count($kolom) - 1) . (4 + count($isi)));
+	$s->getPageSetup()->setOrientation(PHPExcel_Worksheet_PageSetup::ORIENTATION_LANDSCAPE)->setPaperSize(PHPExcel_Worksheet_PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0);
+	$s->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(4, 4);
+	$xls->setActiveSheetIndex(0);
+
+	$tulis = new PHPExcel_Writer_Excel2007($xls);
+	$berkas = tempnam(sys_get_temp_dir(), 'uxl');
+	$tulis->save($berkas);
+	while (ob_get_level() > 0) {
+		ob_end_clean();
+	}
+	header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+	header('Content-Disposition: attachment; filename="Budget_Ringkasan_' . $d['namajenis'] . (count($unit) == 1 ? '_' . $unit[0] : '') . '_' . $tahun . '.xlsx"');
+	header('Content-Length: ' . filesize($berkas));
+	header('Cache-Control: no-store');
+	readfile($berkas);
+	unlink($berkas);
+	exit;
+}
+
+/*
+ * PDF dashboard. Halaman 1 sama dengan tampilan Lihat (ringkasan eksekutif), angkanya dari fungsi yang sama.
+ * PDF Lengkap: ditambah rincian per kelompok, akun, kegiatan, sebaran per bulan, dan lampiran lain.
  */
 function uxl_pdf($tahun, $jenis, $unit, $lengkap)
 {
@@ -6425,46 +6789,339 @@ function uxl_pdf($tahun, $jenis, $unit, $lengkap)
 	$syarat = uxl_syarat_dasbor();
 	$d = rrt_data($tahun, $jenis, $unit, false, '', array('tanpaaktual' => true, 'lengkap' => true, 'syarat' => $syarat));
 	$baris = rrt_ringkasan($d);
-	$r = uxl_isi_dasbor($d, $baris);
-	$pdf = new RatPdf('DASHBOARD BUDGET ' . strtoupper($d['namajenis']), $d);
-	$pdf->catatan(uxl_catatan_dasbor($tahun, $jenis, $unit, $syarat));
-	$pdf->kartu($r['kartu']);
-	$isi = array();
-	$jumlah = array_sum($r['komposisi']);
-	foreach ($r['komposisi'] as $j => $x) {
-		$isi[] = array('biasa', array($j), array($x, $jumlah > 0 ? $x / $jumlah * 100 : 0), array(0, 1));
-	}
-	$isi[] = array('total', array('Total'), array($jumlah, $jumlah > 0 ? 100 : 0), array(0, 1));
-	$pdf->tabel('Komposisi Biaya', array('Komponen', 'Rupiah', '%'), array(60, 40, 18), 1, $isi);
-	$pdf->ringkasan('Rangkuman', $d, $baris, false);
-	$isi = array();
-	foreach (rrt_bulanan($d) as $j => $x) {
-		$isi[] = array($j, 'Rp', $x, $j == 'Total', 0);
-	}
-	$pdf->bulanan('Biaya per Bulan (Rp)', $isi);
-	$isi = array();
-	foreach (rrt_produksi($d) as $x) {
-		$isi[] = array($x[0], $x[1], $x[2], $x[3], 2);
-	}
-	$pdf->bulanan($jenis == 'PABRIK' ? 'Produksi Olah per Bulan (Ton)' : 'Produksi TBS per Divisi per Bulan (Ton)', $isi);
-	if ($jenis == 'KEBUN' or $jenis == 'PABRIK') {
-		$isi = array();
-		foreach (rrt_barang($d) as $x) {
-			$isi[] = array('biasa', array($x['kodebarang'], $x['nama'], $x['satuan']), array((float)$x['jumlah'], (float)$x['rp']), array(2, 0));
-		}
-		$pdf->tabel('Material per Barang', array('Kode Barang', 'Nama Barang', 'Satuan', 'Jumlah', 'Rupiah'), array(28, 130, 20, 35, 40), 3, $isi, 'Material di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
-		$isi = array();
-		foreach (rrt_kendaraan($d) as $x) {
-			$ada = $x['kodevhc'] != '';
-			$isi[] = array('biasa', array($ada ? $x['kodevhc'] : '-', $ada ? $x['nama'] : 'Belum dirinci per kendaraan', $ada ? $x['satuan'] : ''), array($ada ? (float)$x['jumlah'] : null, (float)$x['rp']), array(2, 0));
-		}
-		$pdf->tabel('VRA per Kendaraan / Alat', array('Kode', 'Kendaraan / Alat', 'Satuan', 'Jam (HM/KM)', 'Rupiah'), array(28, 130, 20, 35, 40), 3, $isi, 'VRA di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
-		$pdf->vra($d);
-	}
+	$semua = rrt_rincian_lengkap($d);
+	$pdf = new RatPdf('BUDGET ' . strtoupper($d['namajenis']), $d);
+	uxl_pdf_ringkas($pdf, $d, $baris, $semua, uxl_usulan_data($d), uxl_info_status($tahun, $unit, $syarat), uxl_catatan_dasbor($tahun, $jenis, $unit, $syarat), !$lengkap);
 	if ($lengkap) {
-		$pdf->rincian($d, false);
+		$pdf->AddPage();
+		uxl_pdf_rincian($pdf, $semua);
+		# lampiran: isi bagian Rincian lain di Lihat
+		$r = uxl_isi_dasbor($d, $baris);
+		$isi = array();
+		$jumlah = array_sum($r['komposisi']);
+		foreach ($r['komposisi'] as $j => $x) {
+			$isi[] = array('biasa', array($j), array($x, $jumlah > 0 ? $x / $jumlah * 100 : 0), array(0, 1));
+		}
+		$isi[] = array('total', array('Total'), array($jumlah, $jumlah > 0 ? 100 : 0), array(0, 1));
+		$pdf->tabel('Komposisi Biaya', array('Komponen', 'Rupiah', '%'), array(60, 40, 18), 1, $isi);
+		$pdf->ringkasan('Rangkuman (format sheet Rangkuman di Excel)', $d, $baris, false);
+		$isi = array();
+		foreach (rrt_produksi($d) as $x) {
+			$isi[] = array($x[0], $x[1], $x[2], $x[3], 2);
+		}
+		$pdf->bulanan($jenis == 'PABRIK' ? 'Produksi Olah per Bulan (Ton)' : 'Produksi TBS per Divisi per Bulan (Ton)', $isi);
+		if ($jenis == 'KEBUN' or $jenis == 'PABRIK') {
+			$isi = array();
+			foreach (rrt_barang($d) as $x) {
+				$isi[] = array('biasa', array($x['kodebarang'], $x['nama'], $x['satuan']), array((float)$x['jumlah'], (float)$x['rp']), array(2, 0));
+			}
+			$pdf->tabel('Material per Barang', array('Kode Barang', 'Nama Barang', 'Satuan', 'Jumlah', 'Rupiah'), array(28, 130, 20, 35, 40), 3, $isi, 'Material di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
+			$isi = array();
+			foreach (rrt_kendaraan($d) as $x) {
+				$ada = $x['kodevhc'] != '';
+				$isi[] = array('biasa', array($ada ? $x['kodevhc'] : '-', $ada ? $x['nama'] : 'Belum dirinci per kendaraan', $ada ? $x['satuan'] : ''), array($ada ? (float)$x['jumlah'] : null, (float)$x['rp']), array(2, 0));
+			}
+			$pdf->tabel('VRA per Kendaraan / Alat', array('Kode', 'Kendaraan / Alat', 'Satuan', 'Jam (HM/KM)', 'Rupiah'), array(28, 130, 20, 35, 40), 3, $isi, 'VRA di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
+			$pdf->vra($d);
+		}
 	}
-	$pdf->kirim('Dashboard_Budget_' . ($lengkap ? 'Lengkap_' : '') . $d['namajenis'] . (count($unit) == 1 ? '_' . $unit[0] : '') . '_' . $tahun . '.pdf');
+	$pdf->kirim('Budget_' . ($lengkap ? 'Lengkap_' : 'Ringkas_') . $d['namajenis'] . (count($unit) == 1 ? '_' . $unit[0] : '') . '_' . $tahun . '.pdf');
+}
+
+# status dan waktu data terakhir untuk kepala Lihat dan PDF; Preview (tanpa syarat) belum tersimpan
+function uxl_info_status($tahun, $unit, $syarat)
+{
+	if (count($syarat) == 0) {
+		return 'Preview isi file, belum disimpan';
+	}
+	$tutup = array();
+	foreach (uxl_sudah_tutup($tahun, $unit) as $x) {
+		$tutup[substr($x, strrpos($x, ' ') + 1)] = 1;
+	}
+	$status = count($tutup) == 0 ? 'Terbuka' : (count($tutup) >= count($unit) ? 'Ditutup' : 'Ditutup sebagian (' . implode(', ', array_keys($tutup)) . ')');
+	$in = uxl_tanya(count($unit));
+	$waktu = '';
+	foreach (array("select max(lastupdate) w from bgt_budget where tahunbudget=? and left(kodeorg,4) in (" . $in . ") and keterangan2=?", "select max(lastupdate) w from bgt_kapital where tahunbudget=? and kodeunit in (" . $in . ") and keterangan2=?") as $sql) {
+		foreach (uxl_ambil($sql, array_merge(array($tahun), $unit, array(UXL_TANDA))) as $bar) {
+			$waktu = max($waktu, (string)$bar['w']);
+		}
+	}
+	return 'Status: ' . $status . ($waktu != '' ? ' | data sampai ' . date('d-m-Y H:i', strtotime($waktu)) : '');
+}
+
+# judul halaman Lihat dan PDF: Budget Kebun 2027 | PPPE (PPP INTI)
+function uxl_judul_lihat($d)
+{
+	$judul = rrt_judul_unit($d);
+	return 'Budget ' . $d['namajenis'] . ' ' . $d['tahun'] . ' | ' . (count($d['unit']) == 1 ? preg_replace('/^(\S+) - (.+)$/', '$1 ($2)', $judul)
+		: str_replace(array('SEMUA UNIT ' . strtoupper($d['namajenis']), 'PLASMA'), array('Semua unit ' . strtolower($d['namajenis']), 'plasma'), $judul));
+}
+
+# PDF Ringkas: kartu, kelompok + grafik per bulan, kode baru, lalu semua kegiatan per kelompok dengan subtotal (bisa beberapa halaman)
+function uxl_pdf_ringkas($pdf, $d, $baris, $semua, $usulan, $info, $catatan, $pakaidaftar = true)
+{
+	$a = uxl_angka_utama($baris, $d['tahun']);
+	$total = $a['total'];
+	list($bagian, $kecil, $intiplasma) = uxl_kartu_utama($d, $baris);
+	$titik = function ($x) {
+		return str_replace(' | ', ' ' . chr(183) . ' ', $x);
+	};
+	$navy = array(39, 83, 112);
+	$biru = array(37, 125, 224);
+	$oranye = array(244, 114, 48);
+	$abu = array(107, 127, 143);
+	$warna = function ($w, $jenis = 'teks') use ($pdf) {
+		if ($jenis == 'teks') {
+			$pdf->SetTextColor($w[0], $w[1], $w[2]);
+		} else if ($jenis == 'isi') {
+			$pdf->SetFillColor($w[0], $w[1], $w[2]);
+		} else {
+			$pdf->SetDrawColor($w[0], $w[1], $w[2]);
+		}
+	};
+	$kotak = function ($x, $y, $w, $h) use ($pdf, $warna) {
+		$warna(array(214, 225, 236), 'garis');
+		$pdf->Rect($x, $y, $w, $h, 'D');
+	};
+	$tulis = function ($x, $y, $w, $h, $teks, $gaya, $ukuran, $rata = 'L', $w8 = null) use ($pdf, $warna) {
+		$pdf->SetFont('Arial', $gaya, $ukuran);
+		if ($w8 !== null) {
+			$warna($w8);
+		}
+		$pdf->SetXY($x, $y);
+		$pdf->Cell($w, $h, $pdf->potong($teks, $w + 2), 0, 0, $rata);
+	};
+
+	# judul dan status
+	$tulis(8, 29.5, 200, 6, $titik(uxl_judul_lihat($d)), 'B', 12, 'L', $navy);
+	$tulis(8, 35.5, 200, 4, $titik($info), '', 7, 'L', $abu);
+	$y = 41;
+	foreach ($catatan as $x) {
+		$tulis(8, $y, 281, 4, $x, 'I', 7, 'L', array(125, 102, 8));
+		$y += 4;
+	}
+
+	# kartu
+	$unitlebar = (281 - 3 * count($kecil)) / (2 + count($kecil));
+	$tinggi = 27;
+	$kotak(8, $y, 2 * $unitlebar, $tinggi);
+	$warna($navy, 'isi');
+	$pdf->Rect(8, $y, 1.4, $tinggi, 'F');
+	$tulis(12, $y + 2, 80, 4, 'TOTAL BUDGET ' . $d['tahun'], '', 6.5, 'L', $abu);
+	$tulis(12, $y + 6, 2 * $unitlebar - 8, 7, 'Rp ' . uxl_n($total), 'B', 15, 'L', $navy);
+	$kol = (2 * $unitlebar - 8) / count($bagian);
+	$i = 0;
+	foreach ($bagian as $j => $x) {
+		$tulis(12 + $i * $kol, $y + 14.5, $kol - 2, 3.5, strtoupper($j), '', 6, 'L', $abu);
+		$tulis(12 + $i * $kol, $y + 18, $kol - 2, 4, abs($x) < 0.005 ? '-' : 'Rp ' . uxl_n($x), 'B', 8, 'L', array(29, 43, 54));
+		$i++;
+	}
+	if ($intiplasma != '') {
+		$tulis(12, $y + 22.5, 2 * $unitlebar - 8, 3.5, $titik($intiplasma), '', 6.5, 'L', $abu);
+	}
+	foreach ($kecil as $i => $k) {
+		$x = 8 + 2 * $unitlebar + 3 + $i * ($unitlebar + 3);
+		$kotak($x, $y, $unitlebar, $tinggi);
+		$tulis($x + 3, $y + 2, $unitlebar - 6, 4, strtoupper($k[0]), '', 6.5, 'L', $abu);
+		$tulis($x + 3, $y + 7, $unitlebar - 6, 6, $k[1], 'B', 12, 'L', array(29, 43, 54));
+		$pdf->SetFont('Arial', '', 6.5);
+		$warna($abu);
+		$pdf->SetXY($x + 3, $y + 15);
+		$pdf->MultiCell($unitlebar - 6, 3.2, $pdf->teks($titik($k[2])), 0, 'L');
+	}
+	$y += $tinggi + 3;
+
+	# kiri: kelompok, kanan: grafik per bulan
+	$lebar = (281 - 4) / 2;
+	$tinggi = 76;
+	$kotak(8, $y, $lebar, $tinggi);
+	$kotak(8 + $lebar + 4, $y, $lebar, $tinggi);
+	$tulis(12, $y + 2.5, 80, 5, 'Budget per kelompok', 'B', 9, 'L', $navy);
+	$fase = array();
+	foreach ($semua as $f => $x) {
+		$v = rrt_total_baris(end($x['baris']));
+		if (abs($v) >= 0.5) {
+			$fase[] = array($x['nama'], $v);
+		}
+	}
+	$puncak = count($fase) > 0 ? max(1, max(array_map(function ($x) {
+		return abs($x[1]);
+	}, $fase))) : 1;
+	$pjbatang = $lebar - 8 - 34 - 36 - 13 - 3;
+	foreach ($fase as $i => $x) {
+		$yy = $y + 10 + $i * 7.6;
+		$tulis(12, $yy, 33, 5, $x[0], '', 7.5, 'L', array(29, 43, 54));
+		$warna($biru, 'isi');
+		$pdf->Rect(12 + 34, $yy + 1.3, max(0.3, $pjbatang * abs($x[1]) / $puncak), 2.6, 'F');
+		$tulis(12 + 34 + $pjbatang + 1, $yy, 36, 5, 'Rp ' . uxl_n($x[1]), 'B', 7.5, 'R', array(29, 43, 54));
+		$tulis(12 + 34 + $pjbatang + 37, $yy, 12, 5, $total != 0 ? uxl_n($x[1] / $total * 100, 1) . '%' : '-', '', 7, 'R', $abu);
+	}
+	uxl_pdf_grafik($pdf, rrt_bulanan($d), 8 + $lebar + 4, $y, $lebar, $tinggi, $tulis, $warna, $biru, $oranye, $navy, $abu);
+	$y += $tinggi + 3;
+
+	# kode baru: satu baris sendiri di bawah grafik (dulu di kotak 5 terbesar dan bisa terpotong di tepi bawah)
+	$baru = uxl_baru_ringkas($usulan);
+	if ($baru[0] > 0) {
+		$rinci = array();
+		foreach ($baru[2] as $j => $x) {
+			$rinci[] = $j . ' ' . uxl_n($x[0]) . ' (Rp ' . uxl_n($x[1]) . ')';
+		}
+		$warna(array(255, 244, 194), 'isi');
+		$warna(array(230, 198, 90), 'garis');
+		$pdf->Rect(8, $y + 0.8, 9, 3.2, 'DF');
+		$tulis(8, $y + 0.8, 9, 3.2, 'BARU', 'B', 5.5, 'C', array(122, 93, 0));
+		$tulis(19, $y, 270, 5, uxl_n($baru[0]) . ' kode belum ada di sistem (Rp ' . uxl_n($baru[1]) . '): ' . implode(' ' . chr(183) . ' ', $rinci), '', 6.5, 'L', $abu);
+		$y += 5.5;
+	}
+	$pdf->SetFont('Arial', 'I', 6.5);
+	$warna($abu);
+	$pdf->SetXY(8, $y);
+	$pdf->MultiCell(281, 3.2, $pdf->teks(uxl_pembagi() . ' Rincian per komponen (TK, material, VRA, kontrak), fisik, dan per bulan ada di PDF Lengkap.'), 0, 'L');
+	$pdf->SetTextColor(0);
+	$pdf->SetDrawColor(150);
+	$pdf->SetFillColor(232);
+	$pdf->SetY($pdf->GetY() + 2);
+
+	# semua kegiatan per kelompok (Biaya Umum per akun, Capex per barang): satu baris satu kode, kepala kolom diulang tiap halaman
+	$isi = array();
+	$jumlah = 0;
+	foreach ($semua as $f => $r) {
+		$akhir = end($r['baris']);
+		$sub = rrt_total_baris($akhir);
+		if (abs($sub) < 0.5) {
+			continue;
+		}
+		$daftar = array_filter($r['baris'], function ($b) {
+			return $b[0] == 'biasa';
+		});
+		if (count($daftar) == 0) {
+			$daftar = array_filter($r['baris'], function ($b) {
+				return $b[0] == 'jumlah';
+			});
+		}
+		$isi[] = array('bagian', array($r['nama'] . ' (Rp ' . uxl_n($sub) . ($total != 0 ? ', ' . uxl_n($sub / $total * 100, 1) . '%' : '') . ')'), array(), 0);
+		foreach ($daftar as $b) {
+			$nilai = rrt_total_baris($b);
+			if (abs($nilai) < 0.5) {
+				continue;
+			}
+			$isbaru = rrt_baru($b[2]);
+			$isi[] = array('biasa', array($b[1], ($isbaru ? substr($b[2], 7) . ' [BARU]' : $b[2])), array($nilai, $total != 0 ? $nilai / $total * 100 : 0), array(0, 1));
+		}
+		$isi[] = array('jumlah', array('', 'Subtotal ' . $r['nama']), array($sub, $total != 0 ? $sub / $total * 100 : 0), array(0, 1));
+		$jumlah += $sub;
+	}
+	# PDF Lengkap tidak memakai daftar ini karena rinciannya sudah lengkap di halaman berikutnya
+	if ($pakaidaftar and count($isi) > 0) {
+		$isi[] = array('total', array('', 'TOTAL BUDGET'), array($jumlah, $total != 0 ? $jumlah / $total * 100 : 0), array(0, 1));
+		$pdf->tabel('Semua kegiatan per kelompok (Biaya Umum per akun, Capex per barang)', array('Kode', 'Nama Kegiatan / Akun / Barang', 'Total (Rp)', '% dari total'), array(30, 281 - 30 - 42 - 24, 42, 24), 2, $isi, '', 7);
+	}
+}
+
+# grafik batang bertumpuk per bulan di PDF, skala sama dengan uxl_grafik_bulan()
+function uxl_pdf_grafik($pdf, $bulan, $x, $y, $w, $h, $tulis, $warna, $biru, $oranye, $navy, $abu)
+{
+	$tulis($x + 4, $y + 2.5, 80, 5, 'Budget per bulan', 'B', 9, 'L', $navy);
+	$maks = max(1, max($bulan['Total']));
+	$langkah = pow(10, floor(log10($maks / 4)));
+	foreach (array(1, 2, 5, 10) as $kali) {
+		if ($maks / ($langkah * $kali) <= 5) {
+			$langkah *= $kali;
+			break;
+		}
+	}
+	$puncak = ceil($maks / $langkah) * $langkah;
+	$kiri = $x + 24;
+	$kanan = $x + $w - 4;
+	$atas = $y + 11;
+	$bawah = $y + $h - 14;
+	$yv = function ($v) use ($puncak, $atas, $bawah) {
+		return $bawah - ($bawah - $atas) * $v / $puncak;
+	};
+	for ($g = 0; $g <= $puncak + 0.5; $g += $langkah) {
+		$warna(array(237, 242, 247), 'garis');
+		$pdf->Line($kiri, $yv($g), $kanan, $yv($g));
+		$tulis($x + 2, $yv($g) - 1.6, 21, 3.2, uxl_n($g), '', 5.5, 'R', $abu);
+	}
+	$kolom = ($kanan - $kiri) / 12;
+	$bw = $kolom * 0.6;
+	foreach (array_map('ucfirst', uxl_bulan()) as $i => $b) {
+		$xx = $kiri + $i * $kolom + ($kolom - $bw) / 2;
+		$dasar = 0;
+		foreach (array('Biaya (tanpa Capex)' => $biru, 'Capex' => $oranye) as $s => $w8) {
+			$v = $bulan[$s][$i];
+			if ($v > 0) {
+				$warna($w8, 'isi');
+				$tinggi = $yv($dasar) - $yv($dasar + $v) - ($dasar > 0 ? 0.5 : 0);
+				if ($tinggi > 0) {
+					$pdf->Rect($xx, $yv($dasar + $v), $bw, $tinggi, 'F');
+				}
+			}
+			$dasar += $v;
+		}
+		$tulis($kiri + $i * $kolom, $bawah + 0.8, $kolom, 3.5, $b, '', 6, 'C', array(51, 71, 91));
+	}
+	$warna(array(157, 179, 198), 'garis');
+	$pdf->Line($kiri, $bawah, $kanan, $bawah);
+	# legenda dan total setahun
+	$xx = $x + 4;
+	foreach (array('Biaya (tanpa Capex)' => array('Biaya', $biru), 'Capex' => array('Capex', $oranye)) as $s => $k) {
+		if (array_sum($bulan[$s]) == 0) {
+			continue;
+		}
+		$warna($k[1], 'isi');
+		$pdf->Rect($xx, $y + $h - 7.6, 2.6, 2.6, 'F');
+		$teks = $k[0] . ' Rp ' . uxl_n(array_sum($bulan[$s]));
+		$tulis($xx + 3.5, $y + $h - 8.4, 60, 4, $teks, '', 7, 'L', array(29, 43, 54));
+		$pdf->SetFont('Arial', '', 7);
+		$xx += 3.5 + $pdf->GetStringWidth($teks) + 6;
+	}
+	$i = array_search(max($bulan['Total']), $bulan['Total']);
+	$tulis($xx, $y + $h - 8.4, $kanan - $xx, 4, 'Terbesar ' . ucfirst(uxl_bulan()[$i]) . ' Rp ' . uxl_n($bulan['Total'][$i]), '', 6.5, 'R', $abu);
+}
+
+# rincian PDF Lengkap: tiap kelompok per akun dan kegiatan (kolom sama dengan rincian di Lihat), lalu sebaran per bulan
+function uxl_pdf_rincian($pdf, $semua)
+{
+	$komponen = rrt_komponen();
+	foreach ($semua as $f => $r) {
+		$akhir = end($r['baris']);
+		$jumlah = rrt_total_baris($akhir);
+		if (abs($jumlah) < 0.5) {
+			continue;
+		}
+		$capex = $f == 'CAPEX';
+		$pakai = $komponen;
+		if (empty($akhir[6]['LAIN'])) {
+			unset($pakai['LAIN']);
+		}
+		$isi = $perbulan = array();
+		foreach ($r['baris'] as $b) {
+			$nilai = rrt_total_baris($b);
+			$akun = $b[0] == 'jumlah';
+			$baru = rrt_baru($b[2]);
+			$nama = ($b[0] == 'biasa' ? '   ' : '') . ($baru ? substr($b[2], 7) . ' [BARU]' : $b[2]);
+			$teks = $b[0] == 'total' ? array('', '', 'TOTAL ' . strtoupper($r['nama']), '') : array($akun ? $b[1] : '', $akun ? '' : $b[1], $nama, $b[0] == 'biasa' ? $b[3] : '');
+			$x = array($nilai, $jumlah != 0 ? $nilai / $jumlah * 100 : 0, $b['rpha']);
+			foreach ($pakai as $k => $n) {
+				$x[] = $capex ? null : (isset($b[6][$k]) ? $b[6][$k] : 0);
+			}
+			array_push($x, $b[0] == 'biasa' ? $b['fisik'] : null, $b[0] == 'biasa' ? $b['rpsat'] : null);
+			$desimal = array_merge(array(0, 1, 0), array_fill(0, count($pakai), 0), array(2, 0));
+			$isi[] = array($b[0], $teks, $x, $desimal);
+			$perbulan[] = array($b[0], array($b[0] == 'total' ? '' : $b[1], $b[0] == 'total' ? 'TOTAL ' . strtoupper($r['nama']) : $nama), array_merge($b['bulan'], array(array_sum($b['bulan']))), 0);
+		}
+		$angka = array_merge(array('Total (Rp)', '%', 'Rp/Ha'), array_values($pakai), array('Fisik', 'Rp/Satuan'));
+		$lebar = array(15, 21, 0, 13);
+		foreach ($angka as $x) {
+			$lebar[] = $x == '%' ? 10 : ($x == 'Total (Rp)' ? 21 : (in_array($x, array('Fisik', 'Rp/Satuan', 'Rp/Ha')) ? 16 : 19));
+		}
+		$lebar[2] = 281 - array_sum($lebar);
+		$judul = $r['nama'] . ' per Akun dan ' . ($capex ? 'Barang' : 'Kegiatan') . ' (Rp ' . number_format($jumlah) . ')';
+		$pdf->tabel($judul, array_merge(array('No. Akun', 'Kode', $capex ? 'Nama Akun / Barang' : 'Nama Akun / Kegiatan', 'Satuan'), $angka), $lebar, 4, $isi, $f == 'CAPEX' ? '' : uxl_pembagi(), 6.3);
+		$pdf->tabel($r['nama'] . ' per Bulan (Rp)', array('Kode', $capex ? 'Nama Akun / Barang' : 'Nama Akun / Kegiatan', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des', 'Setahun'),
+			array_merge(array(18, 49), array_fill(0, 12, 16.2), array(19.6)), 2, $perbulan, '', 6);
+	}
 }
 
 /* =====================================================================================
@@ -6623,6 +7280,18 @@ function uxl_pendek($teks, $batas = 160)
 
 function uxl_usulan_baru($d, $tombol = false)
 {
+	return uxl_usulan_html(uxl_usulan_data($d, $tombol), $tombol);
+}
+
+# banyaknya kode per jenis, aturannya sama dengan kolom Jumlah di kotak Pengajuan Baru: Capex per baris, selain itu per kode
+function uxl_usulan_jumlah($jenis, $baris)
+{
+	return $jenis == 'Capex' ? count($baris) : count(array_unique(array_map('reset', $baris)));
+}
+
+# per jenis: daftar baris array(kode, nama, unit, rp, aksi). Jenis yang kosong tidak ikut.
+function uxl_usulan_data($d, $tombol = false)
+{
 	$unit = $d['unit'];
 	$in = uxl_tanya(count($unit));
 	$isi = array_merge(array($d['tahun']), $unit);
@@ -6663,13 +7332,17 @@ function uxl_usulan_baru($d, $tombol = false)
 		$ket = explode('|', (string)$bar['keterangan']);
 		$daftar['Kendaraan'][] = array($bar['kodevhc'], rrt_utf(trim(isset($ket[3]) ? $ket[3] : '')), UXL_INTI, (float)$bar['rp'], $tombol ? "gantiKode('" . $bar['kodevhc'] . "')" : '');
 	}
-	$daftar = array_filter($daftar);
+	return array_filter($daftar);
+}
+
+function uxl_usulan_html($daftar, $tombol = false)
+{
 	if (count($daftar) == 0) {
 		return '';
 	}
 	$h = "<fieldset style='margin:8px 0;min-width:0;'><legend><b>Pengajuan Baru (belum ada di sistem)</b></legend><table cellspacing=1 cellpadding=4 border=0 style='min-width:420px;'><thead><tr class=rowheader><th align=center>Jenis</th><th align=center>Jumlah</th><th align=center>Rp</th></tr></thead><tbody>";
 	foreach ($daftar as $jenis => $baris) {
-		$h .= "<tr class=rowcontent style='cursor:pointer;background-color:#FFF4C2;' title='Klik untuk melihat daftarnya' onclick=\"var r=this.nextElementSibling,b=r.style.display=='none';r.style.display=b?'':'none';this.cells[0].firstChild.textContent=b?'\u25BE ':'\u25B8 ';\"><td nowrap><span>&#9656; </span><b>" . $jenis . "</b></td><td align=right>" . uxl_n($jenis == 'Capex' ? count($baris) : count(array_unique(array_map('reset', $baris)))) . "</td><td align=right nowrap>" . uxl_n(array_sum(array_map(function ($x) { return $x[3]; }, $baris))) . "</td></tr>";
+		$h .= "<tr class=rowcontent style='cursor:pointer;background-color:#FFF4C2;' title='Klik untuk melihat daftarnya' onclick=\"var r=this.nextElementSibling,b=r.style.display=='none';r.style.display=b?'':'none';this.cells[0].firstChild.textContent=b?'\u25BE ':'\u25B8 ';\"><td nowrap><span>&#9656; </span><b>" . $jenis . "</b></td><td align=right>" . uxl_n(uxl_usulan_jumlah($jenis, $baris)) . "</td><td align=right nowrap>" . uxl_n(array_sum(array_map(function ($x) { return $x[3]; }, $baris))) . "</td></tr>";
 		$h .= "<tr style='display:none;'><td colspan=3 style='padding:4px 0 8px 18px;'><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><th align=center>Kode</th><th align=center>Nama</th><th align=center>Unit</th><th align=center>Rp</th>" . ($tombol && in_array($jenis, array('Kegiatan', 'Akun', 'Kendaraan')) ? '<th></th>' : '') . "</tr></thead><tbody>";
 		foreach ($baris as $x) {
 			$h .= '<tr class=rowcontent><td nowrap>' . uxl_h($x[0]) . '</td><td>' . uxl_h($x[1]) . '</td><td align=center>' . uxl_h($x[2]) . '</td><td align=right nowrap>' . uxl_n($x[3]) . '</td>'
@@ -6720,8 +7393,14 @@ function uxl_dasbor_ringkas($d, $baris)
 	}
 	$h .= '</div>';
 
-	# rangkuman, susunannya sama dengan sheet Rangkuman di template
-	$h .= "<fieldset style='margin:8px 0;min-width:0;'><legend><b>Rangkuman</b> (sama dengan sheet Rangkuman di Excel)</legend><div style='overflow:auto;max-height:520px;'><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><th align=center>Uraian</th><th align=center>Satuan</th>";
+	$h .= uxl_rangkuman_html($d, $baris);
+	return array($h, $bulan, $produksi);
+}
+
+# rangkuman, susunannya sama dengan sheet Rangkuman di template
+function uxl_rangkuman_html($d, $baris)
+{
+	$h = "<fieldset style='margin:8px 0;min-width:0;'><legend><b>Rangkuman</b> (sama dengan sheet Rangkuman di Excel)</legend><div style='overflow:auto;max-height:520px;'><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><th align=center>Uraian</th><th align=center>Satuan</th>";
 	$kolom = array_keys($d['kolom'] + $d['kolomunit']);
 	foreach ($kolom as $k) {
 		$h .= '<th align=center>' . ($k === 'INTI' ? 'INTI (' . UXL_INTI . ')' : uxl_h($k)) . '</th>';
@@ -6740,39 +7419,532 @@ function uxl_dasbor_ringkas($d, $baris)
 		}
 		$h .= '</tr>';
 	}
-	$h .= '</tbody></table></div></fieldset>';
-	return array($h, $bulan, $produksi);
+	return $h . '</tbody></table></div></fieldset>';
+}
+
+/*
+ * Tampilan Lihat yang ringkas: satu angka Total dan rumusnya, kartu ringkas, komposisi per jenis biaya, pita kode baru,
+ * satu tabel per kelompok (dibuka ke kegiatan dan sub kegiatan, kolom bulan lewat centang), dan grafik per bulan.
+ * Semua angkanya dari fungsi rrt_* yang sama dengan tampilan lama, yang lama tetap ada di bagian Rincian lain.
+ */
+/*
+ * Angka utama satu kolom rrt_ringkasan() (kode unit, INTI, PLASMA, atau TOTAL). Dipakai kartu Lihat dan List Data,
+ * jadi Total, Biaya Umum, Capex, luas, Biaya per Ha TM, dan Biaya per Kg di kedua tampilan selalu sama.
+ * Kolom kosong = TOTAL bila ada, selain itu kolom pertama (tampilan satu unit).
+ */
+function uxl_angka_utama($baris, $tahun, $kolom = '')
+{
+	$nilai = array();
+	foreach ($baris as $b) {
+		if ($b[0] != 'bagian') {
+			$x = $b[4];
+			$nilai[$b[1]] = (float)($kolom != '' && isset($x[$kolom]) ? $x[$kolom] : ($kolom == '' && isset($x['TOTAL']) ? $x['TOTAL'] : ($kolom == '' ? reset($x) : 0)));
+		}
+	}
+	$ambil = function ($uraian) use ($nilai) {
+		return isset($nilai[$uraian]) ? $nilai[$uraian] : 0;
+	};
+	$a = array('total' => $ambil('GRAND TOTAL'), 'umum' => $ambil('Biaya Umum'), 'capex' => $ambil('Capex'), 'tm' => $ambil('TM'), 'tbm' => $ambil('Total TBM'),
+		'tb' => $ambil('Rencana TB ' . (int)$tahun), 'ton' => $ambil('Produksi TBS') + $ambil('TBS Olah'), 'perha' => $ambil('Biaya per Ha TM (Panen + TM + Umum)'),
+		'perkg' => $ambil('Biaya per kg TBS (Panen + TM + Umum)') + $ambil('Biaya per kg TBS olah (Pabrik + Umum)'));
+	# Biaya Kebun / Pabrik = semua biaya di luar Biaya Umum dan Capex
+	$a['kebun'] = $a['total'] - $a['umum'] - $a['capex'];
+	return $a;
+}
+
+# pembagi Rp/Ha tiap kelompok, ditulis di Lihat, PDF, dan Excel Ringkasan
+function uxl_pembagi()
+{
+	return 'Rp/Ha: Panen, Rawat TM, Biaya Umum dibagi luas TM; TBM dibagi (TBM + rencana TB); LC-TB dan pengadaan bibit dibagi rencana TB; Bibitan dan Capex tanpa Rp/Ha.';
+}
+
+/*
+ * Isi kartu angka utama untuk Lihat, PDF, dan Excel Ringkasan.
+ * Hasil: [bagian Total: label => Rp], [kartu kecil: label, nilai, keterangan (pemisah ' | '), penjelasan], teks Inti/Plasma ('' bila bukan campuran).
+ */
+function uxl_kartu_utama($d, $baris)
+{
+	$jenis = $d['jenis'];
+	$a = uxl_angka_utama($baris, $d['tahun']);
+	$total = $a['total'];
+	$kartuisi = array();
+	foreach (uxl_isi_dasbor($d, $baris)['kartu'] as $x) {
+		$kartuisi[$x[0]] = (float)$x[1];
+	}
+	$nol = function ($x, $desimal = 0) {
+		return abs($x) < 0.005 ? '-' : uxl_n($x, $desimal);
+	};
+	$rp = function ($x, $desimal = 0) {
+		return abs($x) < 0.005 ? '-' : 'Rp ' . uxl_n($x, $desimal);
+	};
+	$persen = function ($x) use ($total) {
+		return $total != 0 ? uxl_n($x / $total * 100, 1) . '%' : '-';
+	};
+	$bagian = array();
+	if ($jenis == 'KEBUN' or $jenis == 'PABRIK') {
+		$bagian[$jenis == 'KEBUN' ? 'Biaya kebun' : 'Biaya pabrik'] = $a['kebun'];
+	}
+	$bagian['Biaya umum'] = $a['umum'];
+	$bagian['Capex'] = $a['capex'];
+	$intiplasma = isset($kartuisi['Inti'], $kartuisi['Plasma']) ? 'Inti ' . $rp($kartuisi['Inti']) . ' (' . $persen($kartuisi['Inti']) . ') | Plasma ' . $rp($kartuisi['Plasma']) . ' (' . $persen($kartuisi['Plasma']) . ')' : '';
+	$kecil = array();
+	if ($jenis == 'KEBUN') {
+		$kecil[] = array('Biaya per Ha TM', $rp($a['perha']), 'luas TM ' . $nol($a['tm'], 2) . ' Ha', 'Panen + Rawat TM + Biaya Umum, dibagi luas TM');
+		$kecil[] = array('Biaya per kg TBS', $rp($a['perkg'], 2), 'produksi ' . $nol($a['ton'], 2) . ' ton', 'Panen + Rawat TM + Biaya Umum, dibagi produksi TBS');
+		$kecil[] = array('Luas TM + TBM', abs($a['tm'] + $a['tbm']) < 0.005 ? '-' : uxl_n($a['tm'] + $a['tbm'], 2) . ' Ha', 'TM ' . $nol($a['tm'], 2) . ' | TBM ' . $nol($a['tbm'], 2) . ' | TB ' . $nol($a['tb'], 2), 'TB = rencana tanam baru ' . (int)$d['tahun']);
+	} else if ($jenis == 'PABRIK') {
+		$kecil[] = array('Biaya per kg TBS olah', $rp($a['perkg'], 2), 'TBS olah ' . $nol($a['ton'], 2) . ' ton', 'Biaya Pabrik + Biaya Umum, dibagi TBS olah');
+		$kecil[] = array('CPO', $nol(isset($kartuisi['CPO']) ? $kartuisi['CPO'] : 0, 2) . ' ton', '', '');
+		$kecil[] = array('PK (Kernel)', $nol(isset($kartuisi['PK (Kernel)']) ? $kartuisi['PK (Kernel)'] : 0, 2) . ' ton', '', '');
+	} else {
+		$kecil[] = array('Biaya Umum', $rp($a['umum']), $persen($a['umum']) . ' dari total', '');
+		$kecil[] = array('Capex', $rp($a['capex']), $persen($a['capex']) . ' dari total', '');
+	}
+	return array($bagian, $kecil, $intiplasma);
+}
+
+# 5 baris terbesar: kegiatan di luar Capex, atau akun bila unitnya tidak punya kegiatan (HO, RO). Hasil: [pakai akun?, daftar [fase, baris]]
+function uxl_top_calon($semua)
+{
+	$calon = $akun = array();
+	foreach ($semua as $f => $x) {
+		foreach ($x['baris'] as $b) {
+			if ($f != 'CAPEX' and $b[0] == 'biasa') {
+				$calon[] = array($f, $b);
+			}
+			if ($f != 'CAPEX' and $b[0] == 'jumlah') {
+				$akun[] = array($f, $b);
+			}
+		}
+	}
+	$pakaiakun = count($calon) == 0;
+	if ($pakaiakun) {
+		$calon = $akun;
+	}
+	usort($calon, function ($p, $q) {
+		$a = rrt_total_baris($p[1]);
+		$b = rrt_total_baris($q[1]);
+		return $a == $b ? 0 : ($a < $b ? 1 : -1);
+	});
+	return array($pakaiakun, array_slice($calon, 0, 5));
+}
+
+# jumlah kode baru: [jumlah, rupiah, per jenis => [jumlah, rupiah]], hitungannya sama dengan kotak Pengajuan Baru
+function uxl_baru_ringkas($usulan)
+{
+	$jml = $rp = 0;
+	$perjenis = array();
+	foreach ($usulan as $j => $x) {
+		$n = uxl_usulan_jumlah($j, $x);
+		$s = array_sum(array_map(function ($y) {
+			return $y[3];
+		}, $x));
+		$jml += $n;
+		$rp += $s;
+		$perjenis[$j] = array($n, $s);
+	}
+	return array($jml, $rp, $perjenis);
+}
+
+/*
+ * Tampilan Lihat gaya ringkasan eksekutif: kepala, kartu angka utama, batang per kelompok dan grafik per bulan berdampingan,
+ * 5 kegiatan terbesar, lalu rincian per kelompok yang terbuka bila kelompoknya diklik. Angka dari uxl_angka_utama() dan rrt_*.
+ * Hasil: array(html utama, html komposisi jenis biaya untuk bagian Rincian lain).
+ */
+# $sisip: html tambahan tepat di bawah Budget per kelompok dan per bulan (tab Hasil: grafik produksi)
+function uxl_dasbor_utama($d, $baris, $usulan, $judul, $info, $sisip = '')
+{
+	$jenis = $d['jenis'];
+	$r = uxl_isi_dasbor($d, $baris);
+	$a = uxl_angka_utama($baris, $d['tahun']);
+	$total = $a['total'];
+	$semua = rrt_rincian_lengkap($d);
+	$komponen = rrt_komponen();
+	$jumlahkomp = array_fill_keys(array_keys($komponen), 0);
+	$fase = array();
+	foreach ($semua as $f => $x) {
+		$akhir = end($x['baris']);
+		$fase[$f] = rrt_total_baris($akhir);
+		if ($f != 'CAPEX') {
+			foreach ($komponen as $k => $j) {
+				$jumlahkomp[$k] += isset($akhir[6][$k]) ? $akhir[6][$k] : 0;
+			}
+		}
+	}
+	$nol = function ($x, $desimal = 0) {
+		return abs($x) < 0.005 ? '-' : uxl_n($x, $desimal);
+	};
+	$rp = function ($x, $desimal = 0) {
+		return abs($x) < 0.005 ? '-' : 'Rp ' . uxl_n($x, $desimal);
+	};
+	$persen = function ($x) use ($total) {
+		return $total != 0 ? uxl_n($x / $total * 100, 1) . '%' : '-';
+	};
+	$kartuisi = array();
+	foreach ($r['kartu'] as $x) {
+		$kartuisi[$x[0]] = (float)$x[1];
+	}
+
+	$h = "<style>
+		.uxlEks{background:#EEF3F8;padding:12px;border-radius:6px;max-width:1320px;margin:0 auto;box-sizing:border-box;color:#1D2B36;font:12px Arial,sans-serif;}
+		.uxlEks .kartu{background:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;padding:12px 14px;min-width:0;box-sizing:border-box;}
+		.uxlEks .judulK{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;font-weight:bold;color:#275370;}
+		.uxlEks .lbl{color:#5A6E80;font-size:11px;text-transform:uppercase;white-space:nowrap;}
+		.uxlEks .nil{margin:4px 0 2px;font-size:20px;font-weight:bold;white-space:nowrap;}
+		.uxlEks .sub{color:#6B7F8F;font-size:11px;line-height:16px;}
+		.uxlEks .redup{color:#6B7F8F;}
+		.uxlKepala{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0 0 12px;}
+		.uxlKepala .jdl{font-size:18px;font-weight:bold;line-height:24px;color:#275370;}
+		.uxlKartu4{display:grid;gap:12px;margin:0 0 12px;}
+		.uxlEks .kartu.total{border-left:5px solid #275370;}
+		.uxlEks .kartu.total .nil{font-size:26px;color:#275370;}
+		.uxlBagian{display:grid;gap:10px;margin-top:8px;}
+		.uxlBagian b{display:block;margin-top:2px;font-size:13px;white-space:nowrap;}
+		.uxlDua{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0 0 12px;align-items:stretch;}
+		.uxlKel{display:grid;grid-template-columns:150px minmax(40px,1fr) 140px 46px;align-items:center;gap:8px;padding:6px 4px;border-radius:4px;cursor:pointer;}
+		.uxlKel:hover,.uxlKel.aktif{background:#EAF2FB;}
+		.uxlKel .nm{white-space:nowrap;}
+		.uxlKel .bt{height:12px;background:#257DE0;border-radius:0 3px 3px 0;}
+		.uxlKel .rp{text-align:right;font-weight:bold;white-space:nowrap;}
+		.uxlKel .ps{text-align:right;color:#6B7F8F;white-space:nowrap;}
+		.uxlTag{display:inline-block;margin-left:5px;padding:0 4px;border:1px solid #E6C65A;border-radius:3px;background:#FFF4C2;color:#7A5D00;font-size:10px;font-weight:bold;vertical-align:1px;}
+		.uxlTombolK{padding:2px 8px;border:1px solid #B5C7DA;border-radius:4px;background:#FFFFFF;color:#24506F;font:11px Arial,sans-serif;cursor:pointer;white-space:nowrap;}
+		.uxlTombolK:hover{background:#E3EEF9;}
+		.uxlLeg{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:6px;}
+		.uxlLeg>span{white-space:nowrap;}
+		.uxlLeg i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;vertical-align:-1px;}
+		.uxlGrafik rect.kolom:hover{fill:#EAF2FB;}
+		table.uxlTop{width:100%;border-collapse:collapse;}
+		table.uxlTop th{padding:5px 6px;border-bottom:1px solid #D6E1EC;background:#FFFFFF;color:#5A6E80;font-size:11px;font-weight:normal;white-space:nowrap;}
+		table.uxlTop td{padding:6px;border-bottom:1px solid #EDF2F7;}
+		table.uxlTop tr.klik{cursor:pointer;}
+		table.uxlTop tr.klik:hover td{background:#EAF2FB;}
+		.uxlRinciTop{padding:6px 0 10px;}
+		.uxlRinciTop table{border-collapse:collapse;}
+		.uxlRinciTop th,.uxlRinciTop td{padding:3px 6px;border:1px solid #E3EBF2;white-space:nowrap;}
+		.uxlRinciTop th{background:#F3F7FB;color:#33475B;font-weight:normal;}
+		.uxlRinciTop table.uxlBlok td{text-align:right;}
+		.uxlRinciTop table.uxlBlok td:first-child{text-align:left;}
+		.uxlKomp{display:flex;height:22px;margin:6px 0 4px;overflow:hidden;border-radius:4px;background:#FFFFFF;}
+		.uxlKomp div{height:100%;border-right:2px solid #FFFFFF;}
+		.uxlKomp div:last-child{border-right:0;}
+		.uxlPanel{margin:0 0 12px;}
+		table.uxlTabel tr.uxlA td{background-color:#EEF6FD;}
+		table.uxlTabel tr.uxlC td{background-color:#FFFFFF;}
+		table.uxlTabel tr[data-id]:hover td{background-color:#FFF688;cursor:pointer;}
+		table.uxlTabel .uxlBln{display:none;}
+		table.uxlTabel.uxlTampilBln .uxlBln{display:table-cell;}
+		.uxlPanah{display:inline-block;width:12px;color:#275370;}
+		.uxlLain>details{margin:5px 0;}
+		.uxlLain>details>summary{padding:5px;background-color:#D9D9D9;color:#222222;font-weight:bold;cursor:pointer;}
+		@media (max-width:1000px){.uxlDua{grid-template-columns:minmax(0,1fr);}}
+	</style><div class=uxlEks>";
+
+	# kepala: judul, status, tombol tarik (alatDasbor diisi lihatUpload() di js, di Preview dibiarkan kosong)
+	$h .= "<div class=uxlKepala><div><div class=jdl>" . str_replace(' | ', ' &middot; ', uxl_h($judul)) . "</div><div class=redup style='font-size:12px;line-height:18px;'>" . str_replace(' | ', ' &middot; ', uxl_h($info)) . "</div></div><div class=alatDasbor></div></div>";
+
+	# kartu angka utama: Total dan bagiannya, lalu kartu menurut jenis (isi dari uxl_kartu_utama, sama dengan PDF dan Excel)
+	list($bagian, $kecil, $intiplasma) = uxl_kartu_utama($d, $baris);
+	$isibagian = '';
+	foreach ($bagian as $j => $x) {
+		$isibagian .= '<div><span class=lbl>' . $j . '</span><b>' . $rp($x) . '</b></div>';
+	}
+	$kartu = "<div class='kartu total'><div class=lbl>Total Budget " . (int)$d['tahun'] . "</div><div class=nil>Rp " . uxl_n($total) . "</div><div class=uxlBagian style='grid-template-columns:repeat(" . count($bagian) . ",minmax(0,1fr));'>" . $isibagian . '</div>';
+	if ($intiplasma != '') {
+		$kartu .= "<div class=sub style='margin-top:8px;'>" . str_replace(' | ', ' &middot; ', $intiplasma) . '</div>';
+	}
+	$kartu .= '</div>';
+	foreach ($kecil as $i => $x) {
+		$kecil[$i][2] = str_replace(' | ', ' &middot; ', uxl_h($x[2]));
+	}
+	foreach ($kecil as $x) {
+		$kartu .= "<div class=kartu" . ($x[3] != '' ? " title='" . uxl_h($x[3]) . "'" : '') . "><div class=lbl>" . $x[0] . '</div><div class=nil>' . $x[1] . '</div><div class=sub>' . $x[2] . '</div></div>';
+	}
+	$h .= "<div class=uxlKartu4 style='grid-template-columns:minmax(0,2fr) repeat(" . count($kecil) . ",minmax(0,1fr));'>" . $kartu . '</div>';
+
+	# kiri: batang per kelompok, klik membuka rinciannya. Kanan: grafik per bulan.
+	$puncak = count($fase) > 0 ? max(1, max(array_map('abs', $fase))) : 1;
+	$kel = '';
+	foreach ($semua as $f => $x) {
+		if (abs($fase[$f]) < 0.5) {
+			continue;
+		}
+		$id = 'g' . preg_replace('/[^A-Za-z0-9]/', '', $f);
+		$kel .= "<div class=uxlKel data-kel=" . $id . " onclick=uxlKelompok(this) title='Klik untuk melihat rincian " . uxl_h($x['nama']) . "'><div class=nm><span class=uxlPanah>&#9656;</span>" . uxl_h($x['nama']) . "</div><div><div class=bt style='width:" . round(abs($fase[$f]) / $puncak * 100, 2) . "%;'></div></div><div class=rp>Rp " . uxl_n($fase[$f]) . '</div><div class=ps>' . $persen($fase[$f]) . '</div></div>';
+	}
+	$bulan = rrt_bulanan($d);
+	$h .= "<div class=uxlDua><div class=kartu><div class=judulK><span>Budget per kelompok</span><span class=redup style='font-size:11px;font-weight:normal;'>klik baris untuk rincian</span></div>" . ($kel != '' ? $kel : '<div class=redup>Belum ada biaya.</div>') . '</div>'
+		. "<div class=kartu><div class=judulK><span>Budget per bulan</span><button type=button class=uxlTombolK onclick=uxlTampil(this,'angkaBulan')>Lihat angka</button></div>" . uxl_grafik_bulan($bulan)
+		. "<div data-tempat=angkaBulan style='display:none;'>" . uxl_dasbor_bulan('Budget per Bulan', array_map(function ($j, $x) {
+			return array($j, 'Rp', $x, 0, $j == 'Total');
+		}, array_keys($bulan), array_values($bulan))) . '</div></div></div>' . $sisip;
+
+	# rincian per kelompok, tersembunyi sampai kelompoknya diklik
+	$h .= uxl_panel_kelompok($semua, $fase, $jumlahkomp, $komponen, $nol);
+
+	# 5 kegiatan terbesar (unit tanpa kegiatan: 5 akun terbesar), klik untuk sebaran per bulan dan per blok
+	$h .= uxl_top_kegiatan($d, $semua, $total, $nol, $usulan);
+
+	# komposisi jenis biaya untuk Rincian lain
+	$komp = '';
+	$jumlahkomp = array_filter($jumlahkomp, function ($x) {
+		return abs($x) >= 0.5;
+	});
+	$tanpacapex = array_sum($jumlahkomp);
+	if ($tanpacapex > 0) {
+		$warna = array('TK' => '#275370', 'MAT' => '#257DE0', 'VRA' => '#8DBDEB', 'KONTRAK' => '#F47230', 'LAIN' => '#A6A6A6');
+		$batang = $leg = '';
+		foreach ($jumlahkomp as $k => $x) {
+			$p = uxl_n($x / $tanpacapex * 100, 1) . '%';
+			$batang .= "<div style='width:" . round($x / $tanpacapex * 100, 3) . "%;background-color:" . $warna[$k] . ";' title='" . $komponen[$k] . ': Rp ' . uxl_n($x) . ' (' . $p . ")'></div>";
+			$leg .= "<span><i style='background-color:" . $warna[$k] . ";'></i>" . $komponen[$k] . ' <b>' . $p . "</b> &middot; Rp " . uxl_n($x) . '</span>';
+		}
+		$komp = "<div style='padding:6px 4px;'><div class=uxlKomp>" . $batang . '</div><div class=uxlLeg>' . $leg . '</div>'
+			. ($jenis == 'KEBUN' ? "<div class=redup style='margin-top:4px;'>Tanpa Capex. Budget kendaraan sudah dibebankan ke kegiatan lewat kolom VRA, jadi tidak dihitung dua kali.</div>" : "<div class=redup style='margin-top:4px;'>Tanpa Capex.</div>") . '</div>';
+	}
+	return array($h, $komp);
+}
+
+# grafik batang bertumpuk per bulan: Biaya (bawah) dan Capex (atas), angka lengkap muncul di tooltip
+function uxl_grafik_bulan($bulan)
+{
+	$seri = array('Biaya (tanpa Capex)' => '#257DE0', 'Capex' => '#F47230');
+	$nama = array('Biaya (tanpa Capex)' => 'Biaya', 'Capex' => 'Capex');
+	$nb = array_map('ucfirst', uxl_bulan());
+	$maks = max(1, max($bulan['Total']));
+	$langkah = pow(10, floor(log10($maks / 4)));
+	foreach (array(1, 2, 5, 10) as $kali) {
+		if ($maks / ($langkah * $kali) <= 5) {
+			$langkah *= $kali;
+			break;
+		}
+	}
+	$puncak = ceil($maks / $langkah) * $langkah;
+	$lebar = 620;
+	$tinggi = 240;
+	$kiri = 92;
+	$bawah = 24;
+	$atas = 10;
+	$y = function ($v) use ($puncak, $tinggi, $bawah, $atas) {
+		return round($atas + ($tinggi - $atas - $bawah) * (1 - $v / $puncak), 2);
+	};
+	$svg = "<svg class=uxlGrafik viewBox='0 0 " . $lebar . ' ' . $tinggi . "' width=100% style='display:block;'>";
+	for ($g = 0; $g <= $puncak + 0.5; $g += $langkah) {
+		$svg .= "<line x1=" . $kiri . " x2=" . $lebar . " y1=" . $y($g) . " y2=" . $y($g) . " stroke='#EDF2F7'/><text x=" . ($kiri - 6) . " y=" . ($y($g) + 4) . " font-size=10 text-anchor=end fill='#6B7F8F'>" . uxl_n($g) . '</text>';
+	}
+	$kolom = ($lebar - $kiri) / 12;
+	$bw = round($kolom * 0.6, 2);
+	foreach ($nb as $i => $b) {
+		$x = round($kiri + $i * $kolom + ($kolom - $bw) / 2, 2);
+		$judul = $b;
+		$isi = '';
+		$dasar = 0;
+		foreach ($seri as $s => $w) {
+			$v = $bulan[$s][$i];
+			$judul .= "\n" . $nama[$s] . ': Rp ' . uxl_n($v);
+			if ($v > 0) {
+				$isi .= "<rect x=" . $x . " y=" . $y($dasar + $v) . " width=" . $bw . " height=" . max(0, round($y($dasar) - $y($dasar + $v) - ($dasar > 0 ? 2 : 0), 2)) . " fill='" . $w . "' pointer-events='none'/>";
+			}
+			$dasar += $v;
+		}
+		$judul .= "\nTotal: Rp " . uxl_n($dasar);
+		# kolom transparan di belakang batang untuk tooltip
+		$svg .= "<rect class=kolom x=" . round($kiri + $i * $kolom, 2) . " y=" . $atas . " width=" . round($kolom, 2) . " height=" . ($tinggi - $atas - $bawah) . " fill='transparent'><title>" . uxl_h($judul) . "</title></rect>" . $isi
+			. "<text x=" . round($x + $bw / 2, 2) . " y=" . ($tinggi - 8) . " font-size=10 text-anchor=middle fill='#33475B'>" . $b . '</text>';
+	}
+	$svg .= "<line x1=" . $kiri . " x2=" . $lebar . " y1=" . $y(0) . " y2=" . $y(0) . " stroke='#9DB3C6'/></svg>";
+	$leg = '';
+	foreach ($seri as $s => $w) {
+		if (array_sum($bulan[$s]) != 0) {
+			$leg .= "<span><i style='background-color:" . $w . ";'></i>" . $nama[$s] . ' Rp ' . uxl_n(array_sum($bulan[$s])) . '</span>';
+		}
+	}
+	return $svg . "<div class=uxlLeg>" . $leg . "<span class=redup>arahkan kursor ke batang untuk angka per bulan</span></div>";
+}
+
+# rincian satu kelompok per akun lalu kegiatan, satu panel per kelompok, dibuka uxlKelompok() di js
+function uxl_panel_kelompok($semua, $fase, $jumlahkomp, $komponen, $nol)
+{
+	$pakai = $komponen;
+	if (abs(isset($jumlahkomp['LAIN']) ? $jumlahkomp['LAIN'] : 0) < 0.5) {
+		unset($pakai['LAIN']);
+	}
+	$pembagi = uxl_pembagi();
+	$bln = '';
+	foreach (uxl_bulan() as $x) {
+		$bln .= '<th align=center class=uxlBln>' . ucfirst($x) . '</th>';
+	}
+	$h = '';
+	foreach ($semua as $f => $x) {
+		if (abs($fase[$f]) < 0.5) {
+			continue;
+		}
+		$id = 'g' . preg_replace('/[^A-Za-z0-9]/', '', $f);
+		$capex = $f == 'CAPEX';
+		$akhir = end($x['baris']);
+		$h .= "<div class='kartu uxlPanel' data-panel=" . $id . " style='display:none;'><div class=judulK><span>Rincian " . uxl_h($x['nama']) . ' &middot; Rp ' . uxl_n($fase[$f]) . (empty($akhir['rpha']) ? '' : ' &middot; Rp ' . uxl_n($akhir['rpha']) . ' per Ha') . "</span><span style='display:flex;gap:10px;align-items:center;font-weight:normal;font-size:11px;'>"
+			. "<label style='white-space:nowrap;color:#33475B;'><input type=checkbox onclick=uxlBulan(this) style='vertical-align:-2px;'> kolom per bulan</label><button type=button class=uxlTombolK onclick=uxlKelompok(this)>Tutup</button></span></div>"
+			. "<div style='overflow:auto;max-height:520px;'><table class=uxlTabel cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><th align=center>No. Akun</th><th align=center>Kode</th><th align=left>" . ($capex ? 'Nama Akun / Barang' : 'Nama Akun / Kegiatan') . "</th><th align=center>Total (Rp)</th><th align=center>%</th><th align=center title='" . $pembagi . "'>Rp/Ha</th>";
+		foreach ($pakai as $j) {
+			$h .= '<th align=center>' . $j . '</th>';
+		}
+		$h .= '<th align=center>Fisik</th><th align=center>Satuan</th><th align=center>Rp/Satuan</th>' . $bln . '</tr></thead><tbody>';
+		$kolomkomp = function ($b) use ($pakai, $nol, $capex) {
+			$isi = '';
+			foreach ($pakai as $k => $j) {
+				$isi .= '<td align=right nowrap>' . ($capex ? '' : $nol(isset($b[6][$k]) ? $b[6][$k] : 0)) . '</td>';
+			}
+			return $isi;
+		};
+		$kolombln = function ($b) use ($nol) {
+			$isi = '';
+			foreach ($b['bulan'] as $y) {
+				$isi .= '<td align=right nowrap class=uxlBln>' . $nol($y) . '</td>';
+			}
+			return $isi;
+		};
+		$no = 0;
+		$induk = $id;
+		foreach ($x['baris'] as $ke => $b) {
+			if ($b[0] == 'total') {
+				continue;
+			}
+			$baru = rrt_baru($b[2]);
+			$teks = uxl_h($baru ? substr($b[2], 7) : $b[2]) . ($baru ? '<span class=uxlTag>BARU</span>' : '');
+			$nilai = rrt_total_baris($b);
+			$isi = '<td align=right nowrap>' . $nol($nilai) . '</td><td align=right nowrap class=redup>' . ($fase[$f] != 0 ? uxl_n($nilai / $fase[$f] * 100, 1) . '%' : '-') . '</td><td align=right nowrap>' . $nol($b['rpha']) . '</td>' . $kolomkomp($b);
+			if ($b[0] == 'jumlah') {
+				$no++;
+				$induk = $id . '_' . $no;
+				$punyaanak = isset($x['baris'][$ke + 1]) && $x['baris'][$ke + 1][0] == 'biasa';
+				$h .= "<tr class='rowcontent uxlA' data-id=" . $induk . ($punyaanak ? ' onclick=uxlBuka(this)' : '') . "><td nowrap><span class=uxlPanah>" . ($punyaanak ? '&#9656;' : '') . '</span>' . uxl_h($b[1]) . '</td><td></td><td nowrap><b>' . $teks . '</b></td>' . $isi . '<td></td><td></td><td></td>' . $kolombln($b) . '</tr>';
+			} else {
+				$h .= "<tr class='rowcontent uxlC' data-induk=" . $induk . " style='display:none;'><td></td><td nowrap>" . uxl_h($b[1]) . "</td><td nowrap style='padding-left:14px;'>" . $teks . '</td>' . $isi
+					. '<td align=right nowrap>' . ($b['fisik'] === null ? '' : $nol($b['fisik'], 2)) . '</td><td align=center>' . uxl_h($b[3]) . '</td><td align=right nowrap>' . ($b['rpsat'] === null ? '' : $nol($b['rpsat'])) . '</td>' . $kolombln($b) . '</tr>';
+			}
+		}
+		$h .= "<tr class=rowcontent style='font-weight:bold;background-color:#D9D9D9;'><td colspan=3>TOTAL " . uxl_h(strtoupper($x['nama'])) . '</td><td align=right nowrap>' . uxl_n($fase[$f]) . '</td><td align=right>100%</td><td align=right nowrap>' . $nol($akhir['rpha']) . '</td>' . $kolomkomp($akhir) . '<td></td><td></td><td></td>' . $kolombln($akhir) . '</tr>';
+		$h .= "</tbody></table></div><div class=redup style='font-size:11px;margin-top:6px;'>Klik baris akun untuk membuka kegiatannya. " . $pembagi . ($capex ? '' : ' Kolom TK, Material, VRA, Kontrak adalah pecahan Total.') . '</div></div>';
+	}
+	return $h;
+}
+
+# 5 kegiatan terbesar dan baris kode baru. Unit tanpa kegiatan (HO, RO) memakai 5 akun terbesar.
+function uxl_top_kegiatan($d, $semua, $total, $nol, $usulan)
+{
+	list($pakaiakun, $calon) = uxl_top_calon($semua);
+	$h = "<div class=kartu style='margin:0 0 12px;'><div class=judulK><span>" . ($pakaiakun ? '5 akun terbesar' : '5 kegiatan terbesar') . "</span><span class=redup style='font-size:11px;font-weight:normal;'>klik baris untuk sebaran per bulan" . ($pakaiakun ? '' : ' dan per blok') . '</span></div>';
+	if (count($calon) == 0) {
+		$h .= '<div class=redup>Belum ada biaya.</div>';
+	} else {
+		$h .= "<table class=uxlTop><thead><tr><th align=left style='width:110px;'>Kode</th><th align=left>" . ($pakaiakun ? 'Nama Akun' : 'Nama Kegiatan') . "</th><th align=left>Kelompok</th><th align=right>Total (Rp)</th><th align=right style='width:90px;'>% dari total</th></tr></thead><tbody>";
+		$fasenama = rrt_fase();
+		$blnnama = array_map('ucfirst', uxl_bulan());
+		foreach ($calon as $c) {
+			list($f, $b) = $c;
+			$nilai = rrt_total_baris($b);
+			$baru = rrt_baru($b[2]);
+			$h .= "<tr class=klik onclick=uxlTopBuka(this)><td nowrap>" . uxl_h($b[1]) . '</td><td>' . uxl_h($baru ? substr($b[2], 7) : $b[2]) . ($baru ? '<span class=uxlTag>BARU</span>' : '') . '</td><td nowrap class=redup>' . uxl_h(isset($fasenama[$f]) ? $fasenama[$f] : $f) . '</td><td align=right nowrap><b>' . uxl_n($nilai) . '</b></td><td align=right nowrap class=redup>' . ($total != 0 ? uxl_n($nilai / $total * 100, 1) . '%' : '-') . '</td></tr>';
+			# sebaran per bulan, dan per blok untuk kegiatan kebun
+			$rinci = '<table><tr><th>Bulan</th>';
+			foreach ($blnnama as $j) {
+				$rinci .= '<th>' . $j . '</th>';
+			}
+			$rinci .= '<th>Setahun</th></tr><tr><td>Rp</td>';
+			foreach ($b['bulan'] as $y) {
+				$rinci .= '<td align=right>' . $nol($y) . '</td>';
+			}
+			$rinci .= '<td align=right><b>' . $nol(array_sum($b['bulan'])) . '</b></td></tr></table>';
+			if (!$pakaiakun and in_array($f, array('PNN', 'TM', 'TBM', 'TB', 'BBT'), true)) {
+				$rinci .= uxl_top_blok($d, $b);
+			}
+			$h .= "<tr style='display:none;'><td colspan=5><div class=uxlRinciTop style='overflow:auto;'>" . $rinci . '</div></td></tr>';
+		}
+		$h .= '</tbody></table>';
+	}
+	# kode yang belum ada di sistem, hitungannya sama dengan kotak Pengajuan Baru
+	if (count($usulan) > 0) {
+		list($jml, $rp, $jenisbaru) = uxl_baru_ringkas($usulan);
+		$perjenis = array();
+		foreach ($jenisbaru as $j => $x) {
+			$perjenis[] = $j . ' ' . uxl_n($x[0]) . ' (Rp ' . uxl_n($x[1]) . ')';
+		}
+		$h .= "<div class=redup style='margin-top:10px;font-size:11px;'><span class=uxlTag style='margin:0 6px 0 0;'>BARU</span>" . uxl_n($jml) . ' kode belum ada di sistem (Rp ' . uxl_n($rp) . ") &middot; <a href='javascript:void(0)' onclick=uxlTampil(this,'daftarBaru')>lihat daftar</a></div>"
+			. "<div data-tempat=daftarBaru style='display:none;margin-top:6px;'><div class=redup style='font-size:11px;margin-bottom:4px;'>" . implode(' &middot; ', $perjenis) . '</div>' . uxl_usulan_html($usulan) . '</div>';
+	}
+	return $h . '</div>';
+}
+
+# sebaran satu kegiatan per blok dan per bulan (blok terbesar dulu)
+function uxl_top_blok($d, $b)
+{
+	list($syarat, $isi) = rrt_syarat_budget($d);
+	$rp = array();
+	for ($i = 1; $i <= 12; $i++) {
+		$rp[] = sprintf('sum(s.rp%02d) m%02d', $i, $i);
+	}
+	$data = rrt_ambil("select b.kodeorg blok, sum(b.rupiah) rp, " . implode(',', $rp) . " from bgt_budget b left join bgt_distribusi s on s.kunci=b.kunci where " . $syarat . " and b.kodebudget<>'UMUM' and " . rrt_sql_kegiatan($d) . "=? and ifnull(b.noakun,'')=?
+		group by b.kodeorg order by rp desc", array_merge($isi, array((string)$b[1], (string)$b['akun'])));
+	if (count($data) == 0) {
+		return '';
+	}
+	$h = "<div style='margin-top:8px;max-height:260px;overflow:auto;'><table class=uxlBlok><tr><th>Blok</th><th>Total (Rp)</th>";
+	foreach (uxl_bulan() as $j) {
+		$h .= '<th>' . ucfirst($j) . '</th>';
+	}
+	$h .= '</tr>';
+	foreach ($data as $bar) {
+		# tag penutup sel dihilangkan supaya kiriman tetap kecil (kegiatan besar bisa ratusan blok), rata kanan dari css
+		$h .= '<tr><td>' . uxl_h($bar['blok']) . '<td><b>' . uxl_n($bar['rp']) . '</b>';
+		for ($i = 1; $i <= 12; $i++) {
+			$x = (float)$bar[sprintf('m%02d', $i)];
+			$h .= '<td>' . (abs($x) < 0.005 ? '-' : uxl_n($x));
+		}
+	}
+	return $h . '</table></div><div class=redup style=\'font-size:11px;margin-top:4px;\'>' . uxl_n(count($data)) . ' blok/lokasi.</div>';
 }
 
 # $ubah: baris Rincian diberi ikon ubah dan hapus. $satu: data tersimpan satu unit, tombol riwayatnya tampil.
-function uxl_dasbor($tahun, $jenis, $unit, $syarat, $catatan, $ubah = false, $satu = false)
+# $hasil: tab Hasil di Rincian unit, ditambah grafik produksi per bulan di bawah grafik biaya
+function uxl_dasbor($tahun, $jenis, $unit, $syarat, $catatan, $ubah = false, $satu = false, $hasil = false)
 {
 	$d = rrt_data($tahun, $jenis, $unit, false, '', array('tanpaaktual' => true, 'lengkap' => true, 'syarat' => $syarat));
 	$baris = rrt_ringkasan($d);
 
-	# alatDasbor diisi tombol oleh lihatUpload() di js, di Preview dibiarkan kosong
-	$h = "<div style='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-bottom:8px;border-bottom:1px solid #9DB9D6;'>
-		<div><div style='font-size:18px;font-weight:bold;line-height:24px;'>DASHBOARD BUDGET " . strtoupper($d['namajenis']) . ' ' . $tahun . "</div><div style='font-size:14px;line-height:20px;'>" . uxl_h(preg_replace('/^(?!SEMUA)/', 'Unit ', rrt_judul_unit($d))) . "</div></div>
-		<div class=alatDasbor></div></div>";
+	# judul dan status sama dengan halaman 1 PDF
+	$judul = uxl_judul_lihat($d);
+	$info = uxl_info_status($tahun, $unit, $syarat);
+	$h = '';
 	foreach ($catatan as $x) {
 		$h .= "<div style='padding:6px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;'>" . uxl_h($x) . '</div>';
 	}
-	list($ringkas, $bulan, $produksi) = uxl_dasbor_ringkas($d, $baris);
-	$h .= uxl_usulan_baru($d) . $ringkas;
-	$h .= uxl_dasbor_rincian($d, $ubah, $satu);
-
-	# per bulan
-	$tabel = array();
-	foreach ($bulan as $j => $x) {
-		$tabel[] = array($j, 'Rp', $x, 0, $j == 'Total');
+	$sisip = '';
+	$produksi = $hasil ? rrt_produksi($d) : array();
+	if (count($produksi) > 0) {
+		# Pabrik: baris pertama TBS olah. Kebun: baris terakhir total semua divisi. Digambar gambarGrafik() di js (Chart.js).
+		$p = $jenis == 'PABRIK' ? $produksi[0] : $produksi[count($produksi) - 1];
+		$isi = array();
+		foreach ($p[2] as $y) {
+			$isi[] = round($y, 2);
+		}
+		$sisip = "<div class=kartu style='margin:0 0 12px;'><div class=judulK><span>" . ($jenis == 'PABRIK' ? 'TBS olah per bulan (Ton)' : 'Produksi TBS per bulan (Ton)') . "</span><span class=redup style='font-size:11px;font-weight:normal;'>setahun " . uxl_n(array_sum($p[2]), 2) . " ton &middot; per divisi ada di Rincian lain</span></div>"
+			. "<div style='position:relative;height:220px;'><canvas data-grafik='" . uxl_h(json_encode(array('bulan' => array_map('ucfirst', uxl_bulan()), 'satuan' => 'Ton', 'isi' => $isi))) . "'></canvas></div></div>";
 	}
-	$h .= uxl_dasbor_bulan('Biaya per Bulan', $tabel);
+	list($utama, $komp) = uxl_dasbor_utama($d, $baris, uxl_usulan_data($d), $judul, $info, $sisip);
+	$h .= $utama;
+
+	# tampilan lama tetap ada, dibuka bila perlu
+	$lain = array();
+	if ($komp != '') {
+		$lain['Komposisi jenis biaya (Tenaga Kerja, Material, VRA, Kontrak)'] = $komp;
+	}
+	$lain['Rincian lengkap per kegiatan dan akun (dengan kolom per unit dan per bulan)'] = uxl_dasbor_rincian($d, $ubah, $satu);
 	$tabel = array();
-	foreach ($produksi as $x) {
+	foreach (rrt_produksi($d) as $x) {
 		$tabel[] = array($x[0], $x[1], $x[2], 2, $x[3]);
 	}
 	if (count($tabel) > 0) {
-		$h .= uxl_dasbor_bulan($jenis == 'PABRIK' ? 'Produksi Olah per Bulan' : 'Produksi TBS per Divisi per Bulan', $tabel);
+		$lain[$jenis == 'PABRIK' ? 'Produksi olah per bulan' : 'Produksi TBS per divisi per bulan'] = uxl_dasbor_bulan($jenis == 'PABRIK' ? 'Produksi Olah per Bulan' : 'Produksi TBS per Divisi per Bulan', $tabel);
 	}
 
 	if ($jenis == 'KEBUN' or $jenis == 'PABRIK') {
@@ -6780,16 +7952,108 @@ function uxl_dasbor($tahun, $jenis, $unit, $syarat, $catatan, $ubah = false, $sa
 		foreach (rrt_barang($d) as $x) {
 			$isi[] = array($x['kodebarang'], $x['nama'], uxl_n($x['jumlah'], 2), $x['satuan'], uxl_n($x['rp']));
 		}
-		$h .= uxl_dasbor_rinci('Material per Barang', array('Kode Barang', 'Nama Barang', 'Jumlah', 'Satuan', 'Rupiah'), $isi, 'Material di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
+		$lain['Material per barang (' . uxl_n(count($isi)) . ')'] = uxl_dasbor_rinci('Material per Barang', array('Kode Barang', 'Nama Barang', 'Jumlah', 'Satuan', 'Rupiah'), $isi, 'Material di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
 		$isi = array();
 		foreach (rrt_kendaraan($d) as $x) {
 			$ada = $x['kodevhc'] != '';
 			$isi[] = array($ada ? $x['kodevhc'] : '-', $ada ? $x['nama'] : 'Belum dirinci per kendaraan', $ada ? uxl_n($x['jumlah'], 2) : '', $ada ? $x['satuan'] : '', uxl_n($x['rp']));
 		}
-		$h .= uxl_dasbor_rinci('VRA per Kendaraan / Alat', array('Kode', 'Kendaraan / Alat', 'Jam (HM/KM)', 'Satuan', 'Rupiah'), $isi, 'VRA di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
-		$h .= rrt_html_vra($d, ''); # tombol ganti kode ada di Rincian unit, lihat uxl_rincian_unit()
+		$lain['VRA per kendaraan / alat (' . uxl_n(count($isi)) . ')'] = uxl_dasbor_rinci('VRA per Kendaraan / Alat', array('Kode', 'Kendaraan / Alat', 'Jam (HM/KM)', 'Satuan', 'Rupiah'), $isi, 'VRA di Biaya Umum tidak termasuk karena dibudgetkan per akun.');
+		$lain['Budget VRA per jenis dan per kendaraan'] = rrt_html_vra($d, ''); # tombol ganti kode ada di Rincian unit, lihat uxl_rincian_unit()
 	}
-	return $h;
+	$lain['Rangkuman (format sheet Rangkuman di Excel)'] = uxl_rangkuman_html($d, $baris);
+	$h .= "<div class='kartu uxlLain'><div class=judulK><span>Rincian lain</span><span class=redup style='font-size:11px;font-weight:normal;'>klik judul untuk membuka</span></div>";
+	foreach ($lain as $j => $x) {
+		if ($x != '') {
+			$h .= '<details><summary>' . uxl_h($j) . '</summary>' . $x . '</details>';
+		}
+	}
+	# penutup div.uxlEks yang dibuka di uxl_dasbor_utama()
+	return $h . '</div></div>';
+}
+
+/*
+ * Panel Kode BARU di Rincian unit: semua kode sementara unit itu dalam satu tabel supaya bisa diganti sekaligus.
+ * Kegiatan (newreq), akun Biaya Umum (newreq/Conserv), Capex tanpa kode barang atau kode request, kendaraan NEW.
+ * Pilihan kode asli diambil dari fungsi form ganti yang sudah ada; penyimpanannya tetap satu per satu lewat ubahhitung/ubahsimpan
+ * yang sama, jadi aturan tutup budget dan riwayatnya tidak berubah. Material pengajuan baru diganti lewat form kegiatannya.
+ * saran = kode asli yang namanya paling mirip (kegiatan: akun yang sama dulu).
+ */
+function uxl_kode_baru($tahun, $jenis, $unit)
+{
+	$p = array('tahun' => (int)$tahun, 'unit' => (string)$unit, 'jenis' => $jenis, 'aksi' => 'UBAH', 'fase' => '');
+	$hasil = array('daftar' => array(), 'kegiatan' => array(), 'akun' => array(), 'vhc' => array());
+	$mirip = function ($nama, $pilihan, $kolom, $dulu = null) {
+		$nilai = array();
+		$nama = strtoupper(trim((string)$nama));
+		foreach ($pilihan as $i => $x) {
+			similar_text($nama, strtoupper($x[$kolom]), $persen);
+			$nilai[$i] = ($dulu !== null && $dulu($x) ? 1000 : 0) + $persen;
+		}
+		arsort($nilai);
+		$saran = array();
+		foreach (array_slice(array_keys($nilai), 0, 8) as $i) {
+			$saran[] = (string)$pilihan[$i][0];
+		}
+		return $saran;
+	};
+	$tambah = function ($jenisbaru, $judul, $kode, $nama, $rp, $info, $pilih, $saran, $salah) use (&$hasil) {
+		$hasil['daftar'][] = array('jenis' => $jenisbaru, 'judul' => $judul, 'kode' => (string)$kode, 'nama' => (string)$nama, 'rp' => round((float)$rp, 2), 'info' => $info, 'pilih' => $pilih, 'saran' => $saran, 'salah' => $salah);
+	};
+	$usulan = uxl_usulan_data(array('tahun' => (int)$tahun, 'unit' => array($unit)));
+	foreach (isset($usulan['Kegiatan']) ? $usulan['Kegiatan'] : array() as $x) {
+		try {
+			$f = uxl_req_form($p + array('bagian' => 'REQ', 'kode' => $x[0]));
+			if (count($hasil['kegiatan']) == 0) {
+				foreach ($f['kegiatan'] as $k) {
+					$hasil['kegiatan'][] = array($k[0], $k[0] . ' - ' . $k[1] . ' (akun ' . $k[2] . ', ' . $k[3] . ')');
+				}
+			}
+			$tambah('REQ', 'Kegiatan', $x[0], $x[1], $x[3], 'fase ' . $f['fase'] . ', akun ' . $f['akun'], 'kegiatan', $mirip($f['nama'], $f['kegiatan'], 1, function ($k) use ($f) {
+				return $k[2] == $f['akun'];
+			}), '');
+		} catch (UxlException $e) {
+			$tambah('REQ', 'Kegiatan', $x[0], $x[1], $x[3], '', '', array(), $e->getMessage());
+		}
+	}
+	# daftar pilihan dipakai semua baris: urut kode (urutan "akun sama dulu" dari form ganti hanya berlaku untuk baris pertama)
+	sort($hasil['kegiatan']);
+	foreach (isset($usulan['Akun']) ? $usulan['Akun'] : array() as $x) {
+		if (!uxl_akun_baru_sah($x[0])) {
+			continue;
+		}
+		try {
+			$f = uxl_reqakun_form($p + array('bagian' => 'REQAKUN', 'kode' => $x[0]));
+			if (count($hasil['akun']) == 0) {
+				foreach ($f['akun'] as $k) {
+					$hasil['akun'][] = array($k[0], $k[0] . ' - ' . $k[1]);
+				}
+			}
+			$tambah('REQAKUN', 'Akun', $x[0], $x[1], $x[3], 'Biaya Umum', 'akun', $mirip($f['nama'], $f['akun'], 1), '');
+		} catch (UxlException $e) {
+			$tambah('REQAKUN', 'Akun', $x[0], $x[1], $x[3], '', '', array(), $e->getMessage());
+		}
+	}
+	# capex: kunci barisnya dipakai form ubah Capex, barang asli dicari lewat ubahbarang
+	foreach (uxl_ambil("select kunci, ifnull(kodebarang,'') as kode, keterangan, hargatotal from bgt_kapital where tahunbudget=? and kodeunit=? and keterangan2=? and pta='BGT'
+		and (ifnull(kodebarang,'')='' or kodebarang like 'newreq%' or kodebarang like 'conserv%') order by hargatotal desc", array($p['tahun'], $unit, UXL_TANDA)) as $bar) {
+		$ket = explode('|', rrt_utf($bar['keterangan']));
+		$tambah('CAPEX', 'Capex', $bar['kunci'], trim($ket[0]), $bar['hargatotal'], $bar['kode'] == '' ? 'tanpa kode barang' : 'kode ' . $bar['kode'], 'barang', array(), '');
+	}
+	foreach (isset($usulan['Kendaraan']) ? $usulan['Kendaraan'] : array() as $x) {
+		try {
+			$f = uxl_ganti_form($p + array('bagian' => 'VRA', 'kode' => $x[0]));
+			if (count($hasil['vhc']) == 0) {
+				foreach ($f['vhc'] as $k) {
+					$hasil['vhc'][] = array($k[0], $k[0] . ' - ' . $k[1]);
+				}
+			}
+			$tambah('VRA', 'Kendaraan', $x[0], $f['nama'] != '' ? $f['nama'] : $x[1], $f['total'], $f['jenis'] . ', ' . uxl_n($f['hm'], 2) . ' HM/KM', 'vhc', $mirip($f['nama'], $f['vhc'], 1), count($f['vhc']) == 0 ? 'Tidak ada kendaraan aktif unit ini yang belum punya budget. Daftarkan dulu di master kendaraan.' : '');
+		} catch (UxlException $e) {
+			$tambah('VRA', 'Kendaraan', $x[0], $x[1], $x[3], '', '', array(), $e->getMessage());
+		}
+	}
+	return $hasil;
 }
 
 # tombol tambah baris di Rincian unit
@@ -6802,7 +8066,7 @@ function uxl_tombol_tambah($jenis)
 	if ($jenis == 'KEBUN') {
 		$h .= '<button class=mybutton onclick=bukaAreal(0)>Areal</button> ';
 	}
-	return $h;
+	return $h . "<button class=mybutton onclick=bukaKodeBaru() title='Ganti kode sementara (kegiatan, akun, Capex, kendaraan pengajuan baru) ke kode asli sekaligus'>Kode BARU</button> ";
 }
 
 # data dashboard satu unit yang tersimpan
@@ -6870,14 +8134,15 @@ function uxl_rincian_tab($tahun, $jenis, $unit, $tab)
 		throw new UxlException('Tab tidak dikenal.');
 	}
 	list(, , $jml) = uxl_ubah_total(array('tahun' => $tahun, 'unit' => $unit));
-	$d = $jml > 0 ? uxl_data_unit($tahun, $jenis, $unit) : null;
 	if ($tab == 'HASIL') {
-		if ($d === null) {
+		if ($jml == 0) {
 			return "<p style='margin:4px 0;'>Belum ada budget " . $tahun . ' unit ' . uxl_h($unit) . '. Isi dulu di tab Input.</p>';
 		}
-		list($ringkas) = uxl_dasbor_ringkas($d, rrt_ringkasan($d));
-		return "<div style='display:flex;justify-content:flex-end;'><div class=alatDasbor></div></div>" . $ringkas;
+		# sama dengan Lihat (gaya ringkasan eksekutif), ditambah grafik produksi; Rangkuman ada di Rincian lain
+		$syarat = uxl_syarat_dasbor();
+		return uxl_dasbor($tahun, $jenis, array($unit), $syarat, uxl_catatan_dasbor($tahun, $jenis, array($unit), $syarat), false, false, true);
 	}
+	$d = $jml > 0 ? uxl_data_unit($tahun, $jenis, $unit) : null;
 
 	$h = '';
 	if ($d !== null and $jenis == 'KEBUN') {
@@ -6947,19 +8212,28 @@ function uxl_dasbor_rincian($d, $ubah = false, $satu = false, $halaman = false)
 		$jml = uxl_ubah_jumlah($d['tahun'], $d['unit']);
 		$h .= '<button class=mybutton onclick=riwayatUbah()>Riwayat Perubahan' . (count($jml) > 0 ? ' (' . $jml[$d['unit'][0]][0] . ')' : '') . '</button> ';
 	}
-	$h .= '<small>Klik nama fase untuk membuka atau menutup rinciannya.' . ($ubah ? ' Ikon di kolom Aksi untuk mengubah atau menghapus satu baris.' : (($satu && !$halaman) ? ' Untuk menambah, mengubah, atau menghapus baris, klik ikon Edit unit ini di daftar.' : '')) . '</small>';
-	$aksi = function ($f, $b) use ($ubah) {
+	# keterangan satu baris; penjelasan lengkap di tooltip
+	$h .= '<small>Klik nama fase untuk membuka.' . ($ubah ? " <span title='Angka bergaris bawah (Fisik, Tenaga Kerja, Kontrak) bisa diklik untuk diubah langsung, Enter simpan, Esc batal. Ikon di kolom Aksi untuk form lengkap atau menghapus satu baris.' style='cursor:help;'>Angka bergaris bawah bisa diklik untuk diubah. <span style='color:#1F6FB2;'>(?)</span></span>" : (($satu && !$halaman) ? ' Untuk mengubah, klik ikon Edit unit ini di daftar.' : '')) . '</small>';
+	# baris yang bisa diubah: array(bagian, kode), null bila tidak bisa
+	$kunci = function ($f, $b) use ($ubah) {
+		if (!$ubah) {
+			return null;
+		}
+		if ($f == 'CAPEX' and isset($b['kunci'])) {
+			return array('CAPEX', (string)(int)$b['kunci']);
+		} else if ($f == 'UMUM' and $b[0] == 'jumlah' and (preg_match('/^\d+$/D', $b[1]) or uxl_akun_baru_sah($b[1]))) {
+			return array('UMUM', $b[1]);
+		} else if (!in_array($f, array('UMUM', 'CAPEX', 'BIBIT')) and $b[0] == 'biasa' and preg_match('/^[A-Za-z0-9_\-]{1,25}$/D', $b[1]) and (strpos($b[1], '_') === false or rrt_req_kode($b[1]))) {
+			return array('KEGIATAN', $b[1]);
+		}
+		return null;
+	};
+	$aksi = function ($f, $b) use ($ubah, $kunci) {
 		if (!$ubah) {
 			return '';
 		}
-		$arg = '';
-		if ($f == 'CAPEX' and isset($b['kunci'])) {
-			$arg = "'CAPEX','" . (int)$b['kunci'] . "'";
-		} else if ($f == 'UMUM' and $b[0] == 'jumlah' and (preg_match('/^\d+$/D', $b[1]) or uxl_akun_baru_sah($b[1]))) {
-			$arg = "'UMUM','" . $b[1] . "'";
-		} else if (!in_array($f, array('UMUM', 'CAPEX', 'BIBIT')) and $b[0] == 'biasa' and preg_match('/^[A-Za-z0-9_\-]{1,25}$/D', $b[1]) and (strpos($b[1], '_') === false or rrt_req_kode($b[1]))) {
-			$arg = "'KEGIATAN','" . $b[1] . "'";
-		}
+		$k = $kunci($f, $b);
+		$arg = $k === null ? '' : "'" . $k[0] . "','" . $k[1] . "'";
 		$ikon = function ($gambar, $judul, $klik) {
 			return "<img src=images/" . $gambar . " class=resicon style='width:14px;height:14px;vertical-align:middle;margin:0 3px;' title='" . $judul . "' onclick=\"" . $klik . "\">";
 		};
@@ -6989,11 +8263,20 @@ function uxl_dasbor_rincian($d, $ubah = false, $satu = false, $halaman = false)
 		}
 		$h .= '</tr></thead><tbody>';
 		foreach ($r['baris'] as $b) {
+			$k = $kunci($f, $b);
+			$sel = ($k !== null and $k[0] != 'CAPEX') ? $k[0] : '';
+			$isian = function ($x, $nama, $desimal = 0) use ($sel, $angka) {
+				if ($sel == '' or ($nama == 'fisik' and $sel != 'KEGIATAN')) {
+					return $angka($x, $desimal);
+				}
+				return "<td align=right nowrap class=selUbah data-inline=" . $nama . " data-nilai='" . (float)$x . "' title='Klik untuk ubah, Enter simpan, Esc batal'>" . (abs($x) < 0.005 ? '-' : uxl_n($x, $desimal)) . '</td>';
+			};
 			# kegiatan atau barang baru (kode request, belum ada kode HISYS) diberi latar kuning muda
-			$h .= '<tr class=rowcontent' . ($b[0] == 'biasa' ? (rrt_baru($b[2]) ? " style='background-color:#FFF4C2;' title='Usulan baru, belum ada kode di HISYS'" : '') : " style='font-weight:bold;" . ($b[0] == 'total' ? 'background-color:#D9D9D9;' : (rrt_baru($b[2]) ? 'background-color:#FFF4C2;' : '')) . "'") . '>' . $aksi($f, $b) . '<td>' . uxl_h($b[1]) . '</td><td nowrap>' . ($b[0] == 'biasa' ? '&nbsp;&nbsp;&nbsp;' : '') . uxl_h($b[2]) . '</td><td>' . uxl_h($b['akun']) . '</td>'
-				. $angka($b['fisik'], 2) . '<td align=center>' . uxl_h($b[3]) . '</td>' . $angka($b['rpsat']);
-			foreach ($capex ? array() : $pakai as $k => $x) {
-				$h .= $angka(isset($b[6][$k]) ? $b[6][$k] : 0);
+			$h .= '<tr class=rowcontent' . ($sel == '' ? '' : ' data-ubah=' . $sel . " data-kode='" . uxl_h($k[1]) . "' data-fase='" . ($sel == 'KEGIATAN' ? ($f == 'TB' ? 'LC-TB' : $f) : '') . "'") . ($b[0] == 'biasa' ? (rrt_baru($b[2]) ? " style='background-color:#FFF4C2;' title='Usulan baru, belum ada kode di HISYS'" : '') : " style='font-weight:bold;" . ($b[0] == 'total' ? 'background-color:#D9D9D9;' : (rrt_baru($b[2]) ? 'background-color:#FFF4C2;' : '')) . "'") . '>' . $aksi($f, $b) . '<td>' . uxl_h($b[1]) . '</td><td nowrap>' . ($b[0] == 'biasa' ? '&nbsp;&nbsp;&nbsp;' : '') . uxl_h($b[2]) . '</td><td>' . uxl_h($b['akun']) . '</td>'
+				. $isian($b['fisik'], 'fisik', 2) . '<td align=center>' . uxl_h($b[3]) . '</td>' . $angka($b['rpsat']);
+			foreach ($capex ? array() : $pakai as $j => $x) {
+				$nilai = isset($b[6][$j]) ? $b[6][$j] : 0;
+				$h .= ($j == 'TK' or $j == 'KONTRAK') ? $isian($nilai, strtolower($j)) : $angka($nilai);
 			}
 			$h .= $angka(rrt_total_baris($b)) . $angka($b['rpha']);
 			foreach (count($kolom) > 1 ? $kolom : array() as $k) {
@@ -7063,42 +8346,25 @@ function uxl_daftar()
 	$jenis = uxl_jenis();
 	$unit = array_keys($milik);
 	$data = array();
-	# pecahan biaya kebun dan pabrik, pembagian kode budgetnya sama dengan rrt_pecah_komponen() supaya sama dengan komposisi di Lihat
-	$pecah = array('tk' => "(kodebudget like 'SDM%' or kodebudget='SUPERVISI')", 'material' => "(kodebudget like 'M-%' or kodebudget='TOOL')", 'vhc' => "kodebudget like 'VHC%'", 'kontrak' => "kodebudget='KONTRAK'");
-	$pecah['lain'] = 'not (' . implode(' or ', $pecah) . ')';
-	$kolompecah = '';
-	foreach ($pecah as $k => $x) {
-		$kolompecah .= ", sum(if(kodebudget<>'UMUM' and tipebudget<>'TRK' and " . $x . ",rupiah,0)) as " . $k;
-	}
+	# di sini hanya unit yang punya data, status, dan waktu upload. Angkanya dari rrt_ringkasan() lewat uxl_angka_utama(), sama dengan Lihat.
 	if (count($unit) > 0) {
 		$in = uxl_tanya(count($unit));
 		$isi = array_merge($unit, array(UXL_TANDA));
 		$sumber = array(
-			"select tahunbudget, left(kodeorg,4) as unit, sum(if(kodebudget<>'UMUM' and tipebudget<>'TRK',rupiah,0)) as kebun" . $kolompecah . ", sum(if(tipebudget='TRK',rupiah,0)) as vra, sum(if(kodebudget='UMUM',rupiah,0)) as umum, count(*) as baris, max(tutup) as tutup, max(lastupdate) as waktu
+			"select tahunbudget, left(kodeorg,4) as unit, count(*) as baris, max(tutup) as tutup, max(lastupdate) as waktu
 				from bgt_budget where left(kodeorg,4) in (" . $in . ") and keterangan2=? group by tahunbudget, left(kodeorg,4)",
-			"select tahunbudget, kodeunit as unit, sum(hargatotal) as capex, max(tutup) as tutup, max(lastupdate) as waktuk from bgt_kapital where kodeunit in (" . $in . ") and keterangan2=? group by tahunbudget, kodeunit",
-			"select tahunbudget, kodeunit as unit, sum(totalkg) as kg, max(tutup) as tutup from bgt_produksi_kebun where kodeunit in (" . $in . ") and jenisbudget=? group by tahunbudget, kodeunit"
+			"select tahunbudget, kodeunit as unit, max(tutup) as tutup, max(lastupdate) as waktuk from bgt_kapital where kodeunit in (" . $in . ") and keterangan2=? group by tahunbudget, kodeunit",
+			"select tahunbudget, kodeunit as unit, max(tutup) as tutup from bgt_produksi_kebun where kodeunit in (" . $in . ") and jenisbudget=? group by tahunbudget, kodeunit"
 		);
-		$olah = uxl_ambil("select b.tahunbudget, b.millcode as unit, sum(b.kgolah) as kg from bgt_produksi_pks b where b.millcode in (" . $in . ") and " . uxl_syarat_olah() . " group by b.tahunbudget, b.millcode", $unit);
 		foreach ($sumber as $sql) {
 			foreach (uxl_ambil($sql, $isi) as $bar) {
 				$k = $bar['tahunbudget'] . '|' . $bar['unit'];
 				$tutup = max(isset($data[$k]) ? $data[$k]['tutup'] : 0, $bar['tutup']);
-				$data[$k] = array_merge(isset($data[$k]) ? $data[$k] : array('kebun' => 0, 'tk' => 0, 'material' => 0, 'vhc' => 0, 'kontrak' => 0, 'lain' => 0, 'vra' => 0, 'umum' => 0, 'capex' => 0, 'kg' => 0, 'ha' => 0, 'baris' => 0, 'waktu' => ''), $bar);
+				$data[$k] = array_merge(isset($data[$k]) ? $data[$k] : array('baris' => 0, 'waktu' => ''), $bar);
 				$data[$k]['tutup'] = $tutup;
 				if (isset($bar['waktuk'])) {
 					$data[$k]['waktu'] = max((string)$data[$k]['waktu'], (string)$bar['waktuk']);
 				}
-			}
-		}
-		foreach (uxl_ambil("select b.tahunbudget, left(b.kodeblok,4) as unit, sum(b.hathnini) as ha from bgt_blok b where left(b.kodeblok,4) in (" . $in . ") and b.statusblok in ('TM','TBM') and " . uxl_syarat_blok() . " group by b.tahunbudget, left(b.kodeblok,4)", array_merge($unit, array(UXL_TANDA, UXL_TANDA))) as $bar) {
-			if (isset($data[$bar['tahunbudget'] . '|' . $bar['unit']])) {
-				$data[$bar['tahunbudget'] . '|' . $bar['unit']]['ha'] = $bar['ha'];
-			}
-		}
-		foreach ($olah as $bar) {
-			if (isset($data[$bar['tahunbudget'] . '|' . $bar['unit']])) {
-				$data[$bar['tahunbudget'] . '|' . $bar['unit']]['kg'] = $bar['kg'];
 			}
 		}
 	}
@@ -7112,28 +8378,40 @@ function uxl_daftar()
 		}
 		return strcmp($kunci[0], $kunci[1]);
 	});
-	$kolom = array('tk' => 'Tenaga Kerja (Rp)', 'material' => 'Material (Rp)', 'vhc' => 'VRA (Rp)', 'kontrak' => 'Kontrak (Rp)', 'lain' => 'Lain-lain (Rp)');
-	if (array_sum(array_map('abs', array_column($data, 'lain'))) < 0.005) {
-		unset($kolom['lain']);
+	# satu hitungan per tahun dan jenis untuk semua unitnya: kolom per unit dan kolom TOTAL untuk baris Semua unit
+	$gabung = array();
+	foreach ($data as $d) {
+		$gabung[$d['tahunbudget'] . '|' . $milik[$d['unit']]][] = (string)$d['unit'];
 	}
+	$hitung = array();
+	foreach ($gabung as $k => $daftar) {
+		list($tahun, $tipe) = explode('|', $k);
+		$baris = rrt_ringkasan(rrt_data((int)$tahun, $tipe, $daftar, false, '', array('tanpaaktual' => true, 'lengkap' => true, 'syarat' => uxl_syarat_dasbor())));
+		foreach ($daftar as $u) {
+			# unit inti ada di kolom INTI, bukan di kolom per unit
+			$hitung[$k][$u] = uxl_angka_utama($baris, $tahun, count($daftar) == 1 ? '' : ($tipe == 'KEBUN' && $u == UXL_INTI ? 'INTI' : $u));
+		}
+		$hitung[$k][''] = uxl_angka_utama($baris, $tahun);
+	}
+	# satu baris per unit. Rincian jenis biaya, produksi, budget kendaraan, dan jumlah baris ada di Lihat.
+	$adapabrik = in_array('PABRIK', array_map(function ($x) use ($milik) {
+		return $milik[$x['unit']];
+	}, $data));
+	$judul = array('No.', 'Tahun', 'Jenis', 'Unit', 'Luas TM (Ha)', 'Luas TBM (Ha)', 'Total Budget (Rp)', $adapabrik ? 'Biaya Kebun / Pabrik (Rp)' : 'Biaya Kebun (Rp)', 'Biaya Umum (Rp)', 'Capex (Rp)',
+		'Biaya per Ha TM (Rp)', $adapabrik ? 'Biaya per Kg TBS / TBS Olah (Rp)' : 'Biaya per Kg TBS (Rp)', 'Status', 'Aksi');
+	$tanda = array('Biaya per Ha TM (Rp)' => 'Panen + Rawat TM + Biaya Umum, dibagi luas TM. Sama dengan kartu di Lihat.',
+		'Biaya per Kg TBS (Rp)' => 'Panen + Rawat TM + Biaya Umum, dibagi produksi TBS. Sama dengan kartu di Lihat.',
+		'Biaya per Kg TBS / TBS Olah (Rp)' => 'Kebun: Panen + Rawat TM + Biaya Umum dibagi produksi TBS. Pabrik: Biaya Pabrik + Biaya Umum dibagi TBS olah.');
 	$tab = "<table class=sortable cellspacing=1 cellpadding=5 border=0 width=100%><thead><tr class=rowheader style=height:25px>";
-	foreach (array_merge(array('No.', 'Tahun', 'Jenis', 'Unit', 'Luas TM+TBM (Ha)', 'Produksi / TBS Olah (Kg)'), array_values($kolom), array('Biaya Umum (Rp)', 'Capex (Rp)', 'Total (Rp)', 'Budget Kendaraan (Rp)', 'Jumlah Baris', 'Upload / Input Awal', 'Status', 'Aksi')) as $j) {
-		$tab .= "<th align=center" . ($j == 'Aksi' ? " style='width:1%;'" : '') . ">" . $j . "</th>";
+	foreach ($judul as $j) {
+		$tab .= "<th align=center" . ($j == 'Aksi' ? " style='width:1%;'" : '') . (isset($tanda[$j]) ? " title='" . $tanda[$j] . "'" : '') . ">" . $j . "</th>";
 	}
 	$tab .= "</tr></thead><tbody>";
 	if (count($data) == 0) {
-		return $tab . "<tr class=rowcontent><td colspan=" . (14 + count($kolom)) . " align=center>Belum ada data budget. Klik Baru untuk mengisi di sistem, atau Upload Excel.</td></tr></tbody></table>";
+		return $tab . "<tr class=rowcontent><td colspan=" . count($judul) . " align=center>Belum ada data budget. Klik Baru untuk mengisi di sistem, atau Upload Excel.</td></tr></tbody></table>";
 	}
 	$no = 0;
 	$boleh = uxl_boleh_tutup();
-	$gabung = array();
-	foreach ($data as $d) {
-		$k = $d['tahunbudget'] . '|' . $milik[$d['unit']];
-		foreach (array_merge(array('ha', 'kg', 'kebun', 'umum', 'capex', 'vra', 'baris'), array_keys($kolom)) as $x) {
-			$gabung[$k][$x] = (isset($gabung[$k][$x]) ? $gabung[$k][$x] : 0) + $d[$x];
-		}
-		$gabung[$k]['unit'] = (isset($gabung[$k]['unit']) ? $gabung[$k]['unit'] : 0) + 1;
-	}
 	$ikon = function ($gambar, $judul, $klik) {
 		return "<img src=images/" . $gambar . " class=resicon style='width:16px;height:16px;object-fit:contain;vertical-align:middle;margin:0 4px;' title='" . $judul . "' onclick=\"" . $klik . "\">";
 	};
@@ -7142,35 +8420,39 @@ function uxl_daftar()
 	$nol = function ($x, $desimal = 0) {
 		return abs($x) < 0.005 ? '-' : uxl_n($x, $desimal);
 	};
-	$biaya = function ($x) use ($kolom, $nol) {
-		$isi = '';
-		foreach ($kolom as $k => $j) {
-			$isi .= '<td align=right nowrap>' . $nol($x[$k]) . '</td>';
+	$angka = function ($x) use ($nol) {
+		$h = '';
+		foreach (array(array($x['tm'], 2), array($x['tbm'], 2)) as $y) {
+			$h .= "<td align=right nowrap>" . $nol($y[0], $y[1]) . "</td>";
 		}
-		return $isi;
+		$h .= "<td align=right nowrap><b>" . uxl_n($x['total']) . "</b></td>";
+		foreach (array(array($x['kebun'], 0), array($x['umum'], 0), array($x['capex'], 0), array($x['perha'], 0), array($x['perkg'], 2)) as $y) {
+			$h .= "<td align=right nowrap>" . $nol($y[0], $y[1]) . "</td>";
+		}
+		return $h;
 	};
 	# pilihan PDF Lengkap ada di bagian atas tampilan Lihat
 	$tarik = function ($arg, $tipe) use ($ikon) {
 		return $ikon('skyblue/zoom.png', 'Lihat', 'lihatUpload(' . $arg . ')') . ($tipe == 'PABRIK' ? '' : $ikon('excel.jpg', 'Excel', 'tarikExcel(' . $arg . ')')) . $ikon('pdf.jpg', 'PDF', 'tarikPdf(' . $arg . ',0)');
 	};
+	$sudah = array();
 	foreach ($data as $d) {
 		$no++;
 		$tipe = $milik[$d['unit']];
-		$g = isset($gabung[$d['tahunbudget'] . '|' . $tipe]) ? $gabung[$d['tahunbudget'] . '|' . $tipe] : null;
-		unset($gabung[$d['tahunbudget'] . '|' . $tipe]);
-		if ($g !== null and $g['unit'] > 1) {
-			$tab .= "<tr class=rowcontent style='font-weight:bold;background-color:#D9D9D9;'><td></td><td align=center>" . (int)$d['tahunbudget'] . "</td><td align=center>" . uxl_h(isset($jenis[$tipe]) ? $jenis[$tipe]['nama'] : $tipe) . "</td><td align=center nowrap>Semua unit (" . $g['unit'] . ")</td>
-				<td align=right nowrap>" . $nol($g['ha'], 2) . "</td><td align=right nowrap>" . $nol($g['kg']) . "</td>" . $biaya($g) . "<td align=right nowrap>" . $nol($g['umum']) . "</td><td align=right nowrap>" . $nol($g['capex']) . "</td>
-				<td align=right nowrap>" . uxl_n($g['kebun'] + $g['umum'] + $g['capex']) . "</td><td align=right nowrap>" . $nol($g['vra']) . "</td><td align=right>" . uxl_n($g['baris']) . "</td><td></td><td></td><td align=center nowrap>" . $sela . $tarik("'" . (int)$d['tahunbudget'] . "','','" . uxl_h($tipe) . "'", $tipe) . $sela . "</td></tr>";
+		$k = $d['tahunbudget'] . '|' . $tipe;
+		if (!isset($sudah[$k]) and count($gabung[$k]) > 1) {
+			$tab .= "<tr class=rowcontent style='font-weight:bold;background-color:#D9D9D9;'><td></td><td align=center>" . (int)$d['tahunbudget'] . "</td><td align=center>" . uxl_h(isset($jenis[$tipe]) ? $jenis[$tipe]['nama'] : $tipe) . "</td><td align=center nowrap>Semua unit (" . count($gabung[$k]) . ")</td>
+				" . $angka($hitung[$k]['']) . "<td></td><td align=center nowrap>" . $sela . $tarik("'" . (int)$d['tahunbudget'] . "','','" . uxl_h($tipe) . "'", $tipe) . $sela . "</td></tr>";
 		}
+		$sudah[$k] = 1;
 		$arg = "'" . (int)$d['tahunbudget'] . "','" . uxl_h($d['unit']) . "','" . uxl_h($tipe) . "'";
-		$tab .= "<tr class=rowcontent><td align=center>" . $no . "</td><td align=center>" . (int)$d['tahunbudget'] . "</td><td align=center>" . uxl_h(isset($jenis[$tipe]) ? $jenis[$tipe]['nama'] : $tipe) . "</td><td align=center>" . uxl_h($d['unit']) . "</td>
-			<td align=right nowrap>" . $nol($d['ha'], 2) . "</td><td align=right nowrap>" . $nol($d['kg']) . "</td>" . $biaya($d) . "<td align=right nowrap>" . $nol($d['umum']) . "</td>
-			<td align=right nowrap>" . $nol($d['capex']) . "</td><td align=right nowrap><b>" . uxl_n($d['kebun'] + $d['umum'] + $d['capex']) . "</b></td><td align=right nowrap title='Sudah termasuk di biaya kegiatan lewat VRA, tidak dijumlahkan ke Total'>" . $nol($d['vra']) . "</td><td align=right>" . uxl_n($d['baris']) . "</td><td align=center nowrap>" . ($d['waktu'] == '' ? '-' : date('d-m-Y H:i', strtotime($d['waktu']))) . "</td>";
+		$tab .= "<tr class=rowcontent><td align=center>" . $no . "</td><td align=center>" . (int)$d['tahunbudget'] . "</td><td align=center>" . uxl_h(isset($jenis[$tipe]) ? $jenis[$tipe]['nama'] : $tipe) . "</td><td align=center title='" . uxl_n($d['baris']) . " baris budget, upload / input awal " . ($d['waktu'] == '' ? '-' : date('d-m-Y H:i', strtotime($d['waktu']))) . "'><b>" . uxl_h($d['unit']) . "</b></td>
+			" . $angka($hitung[$k][(string)$d['unit']]);
 		# Edit membuka Rincian unit di halaman. Budget yang sudah ditutup tetap bisa dibuka untuk ganti kode kendaraan.
 		$lihat = ($tipe == 'PABRIK' ? $sela : $ikon('application/application_edit.png', $d['tutup'] > 0 ? 'Rincian' : 'Edit', 'bukaRincian(' . $arg . ')')) . $tarik($arg, $tipe);
 		if ($d['tutup'] > 0) {
-			$tab .= "<td align=center>Ditutup</td><td align=center nowrap>" . $lihat . $sela . "</td></tr>";
+			$tab .= "<td align=center>Ditutup</td><td align=center nowrap>" . $lihat . $sela
+				. ($boleh ? $ikon('icons/lock_unlock.png', 'Buka Kembali', 'bukaUpload(' . $arg . ')') : '') . "</td></tr>";
 		} else {
 			$tab .= "<td align=center>Terbuka</td><td align=center nowrap>" . $lihat . $ikon('application/application_delete.png', 'Hapus', 'hapusUpload(' . $arg . ')')
 				. ($boleh ? $ikon('icons/lock.png', 'Tutup', 'tutupUpload(' . $arg . ')') : '') . "</td></tr>";
@@ -7192,6 +8474,8 @@ function uxl_tampil($ctx)
 	} else {
 		$tab .= "<div style='padding:8px;margin:5px 0;background-color:#D5F5E3;color:#145A32;'><b>Semua baris lolos pemeriksaan, data siap disimpan (" . uxl_n($r['baris'] + count($ctx['umum']) + count($ctx['trk'])) . " baris budget).</b></div>";
 	}
+	# diganti ringkasan jumlah baris merah dan kuning per sheet sesudah semua sheet dihitung (lihat akhir fungsi)
+	$tab .= '{{UXL_HITUNG}}';
 	if (!empty($ctx['editan'])) {
 		$x = array();
 		foreach ($ctx['editan'] as $u => $e) {
@@ -7207,11 +8491,12 @@ function uxl_tampil($ctx)
 		$info[] = 'Arus kas dikosongkan untuk akun yang tidak punya tepat satu pasangan arus kas: ' . implode(', ', $r['tanpa_aruskas']) . '.';
 	}
 	if (count($info) > 0) {
-		$tab .= "<div style='padding:8px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;'><b>Catatan</b>";
+		# catatan kuning: tidak menghalangi Simpan. Akun Umum tanpa % (dibagi rata 12 bulan) ditebalkan supaya terbaca.
+		$tab .= "<details open style='padding:6px 10px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;border:1px solid #F1D27A;border-radius:6px;'><summary style='cursor:pointer;'><b>Catatan (" . count($info) . ")</b> &middot; kuning, tidak menghalangi Simpan</summary><ul style='margin:4px 0 2px;padding-left:20px;line-height:1.5;'>";
 		foreach ($info as $p) {
-			$tab .= "<br>- " . uxl_h($p);
+			$tab .= '<li>' . (stripos($p, 'dibagi rata') !== false ? '<b>' . uxl_h($p) . '</b>' : uxl_h($p)) . '</li>';
 		}
-		$tab .= "</div>";
+		$tab .= "</ul></details>";
 	}
 	if ($ctx['jenis'] == 'KEBUN' and $ctx['jmlerror'] == 0) {
 		$tab .= uxl_fase_html_upload(uxl_fase_upload($ctx), $ctx['thn']);
@@ -7243,6 +8528,7 @@ function uxl_tampil($ctx)
 			$tabel[] = array($x, $daftar, $isi);
 		}
 	}
+	$hitung = array();
 	foreach ($tabel as $x) {
 		list($nama, $daftar, $barisnya) = $x;
 		$error = $kuning = 0;
@@ -7278,14 +8564,28 @@ function uxl_tampil($ctx)
 			}
 			$isi .= "<td style='" . $warna . "'>" . uxl_h(isset($b['hasil']) ? $b['hasil'] : '') . "</td><td style='" . $warna . "'>" . implode('<br>', $pesan) . "</td></tr>";
 		}
-		$tab .= "<fieldset style='margin:8px 0;min-width:0;'><legend><b>" . $nama . "</b> : " . $no . " baris, <span style='color:#990000;'>" . $error . " merah</span>, <span style='color:#7D6608;'>" . $kuning . " kuning</span></legend>
-			<div style='max-height:420px;overflow:auto;'><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader style=height:25px><th align=center>Baris Excel</th>";
+		$hitung[] = array($nama, $no, $error, $kuning);
+		# per sheet bisa dibuka/tutup; sheet yang ada baris merah langsung terbuka
+		$tab .= "<details" . ($error > 0 ? ' open' : '') . " id='sheet" . md5($nama) . "' style='margin:6px 0;background-color:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;padding:6px 10px;'><summary style='cursor:pointer;color:#275370;'><b>" . uxl_h($nama) . "</b> : " . uxl_n($no) . " baris &middot; <span style='color:#990000;'>" . $error . " merah</span> &middot; <span style='color:#7D6608;'>" . $kuning . " kuning</span></summary>
+			<div style='max-height:420px;overflow:auto;margin-top:6px;'><table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader style=height:25px><th align=center>Baris Excel</th>";
 		foreach ($daftar as $judul) {
 			$tab .= "<th align=center>" . $judul . "</th>";
 		}
-		$tab .= "<th align=center>Disimpan Ke</th><th align=center>Keterangan</th></tr></thead><tbody>" . $isi . "</tbody></table></div></fieldset>";
+		$tab .= "<th align=center>Disimpan Ke</th><th align=center>Keterangan</th></tr></thead><tbody>" . $isi . "</tbody></table></div></details>";
 	}
-	return $tab;
+	# ringkasan di atas: total merah/kuning dan sheet yang perlu dilihat (klik untuk membuka sheet itu)
+	$merah = $kuning = 0;
+	$tautan = array();
+	foreach ($hitung as $x) {
+		$merah += $x[2];
+		$kuning += $x[3];
+		if ($x[2] + $x[3] > 0) {
+			$tautan[] = "<a href=# style='color:" . ($x[2] > 0 ? '#990000' : '#7D6608') . ";' onclick=\"var e=document.getElementById('sheet" . md5($x[0]) . "');e.open=true;e.scrollIntoView();return false;\">" . uxl_h($x[0]) . ' (' . ($x[2] > 0 ? $x[2] . ' merah' . ($x[3] > 0 ? ', ' : '') : '') . ($x[3] > 0 ? $x[3] . ' kuning' : '') . ')</a>';
+		}
+	}
+	$ringkas = "<div style='padding:6px 10px;margin:5px 0;background-color:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;line-height:1.6;'><b style='color:#275370;'>Pemeriksaan per baris</b> &middot; " . count($hitung) . " sheet &middot; <b style='color:#990000;'>" . uxl_n($merah) . " merah</b> &middot; <b style='color:#7D6608;'>" . uxl_n($kuning) . " kuning</b>"
+		. (count($tautan) > 0 ? '<br><small>Perlu dilihat: ' . implode(' &middot; ', $tautan) . '. Daftar lengkap per sheet ada di bagian bawah, klik judul sheet untuk membuka.</small>' : '<br><small>Tidak ada baris merah atau kuning. Daftar per sheet ada di bagian bawah, klik judul sheet untuk membuka.</small>') . '</div>';
+	return str_replace('{{UXL_HITUNG}}', $ringkas, $tab);
 }
 
 # total Excel per unit dibanding total yang akan disimpan

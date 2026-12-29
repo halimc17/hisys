@@ -316,6 +316,13 @@ function tarikExcel(tahun, unit, jenis) {
 	}
 }
 
+// Excel Ringkasan: isi sama dengan Lihat (ringkasan + rincian), bukan template upload
+function tarikExcelRingkas(tahun, unit, jenis) {
+	if (paramTarik(tahun, unit, jenis)) {
+		unduhExcel('excelringkas', tahun, unit, jenis);
+	}
+}
+
 // lengkap = 1: ditambah rincian semua fase per akun dan kegiatan
 function tarikPdf(tahun, unit, jenis, lengkap) {
 	if (!paramTarik(tahun, unit, jenis)) {
@@ -335,7 +342,8 @@ function alatDasbor(tahun, unit, jenis) {
 		+ 'div.alatDasbor button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid #B5C7DA;border-radius:6px;background:#FFFFFF;color:#24506F;white-space:nowrap;font:bold 12px Tahoma,Arial;cursor:pointer;}'
 		+ 'div.alatDasbor button:hover{background:#E3EEF9;border-color:#24506F;}'
 		+ 'div.alatDasbor img{width:16px;height:16px;object-fit:contain;mix-blend-mode:multiply;}</style>'
-		+ (jenis == 'PABRIK' ? '' : tombol('excel.jpg', 'Excel', 'Data tersimpan dalam format template, bisa direvisi lalu di-upload ulang', 'tarikExcel' + arg + ')'))
+		+ tombol('excel.jpg', 'Excel Ringkasan', 'Ringkasan dan rincian seperti tampilan ini (bukan untuk upload ulang)', 'tarikExcelRingkas' + arg + ')')
+		+ (jenis == 'PABRIK' ? '' : tombol('excel.jpg', 'Excel Template', 'Data tersimpan dalam format template, bisa direvisi lalu di-upload ulang', 'tarikExcel' + arg + ')'))
 		+ tombol('pdf.jpg', 'PDF Ringkas', 'Dashboard tanpa rincian kegiatan', 'tarikPdf' + arg + ',0)')
 		+ tombol('pdf.jpg', 'PDF Lengkap', 'Ditambah rincian semua fase per akun dan kegiatan', 'tarikPdf' + arg + ',1)');
 }
@@ -401,6 +409,79 @@ function lipatRincian(tombol) {
 	tombol.textContent = buka ? 'Tutup Semua' : 'Buka Semua';
 }
 
+// Tabel Budget per kelompok di Lihat: buka atau tutup baris anaknya. Menutup juga menutup cucunya.
+function uxlBuka(baris) {
+	var id = baris.getAttribute('data-id'), buka = baris.getAttribute('data-buka') != '1';
+	var anak = baris.parentNode.querySelectorAll('tr[data-induk="' + id + '"]');
+	if (anak.length == 0) {
+		return;
+	}
+	baris.setAttribute('data-buka', buka ? '1' : '0');
+	var panah = baris.querySelector('.uxlPanah');
+	if (panah) {
+		panah.innerHTML = buka ? '&#9662;' : '&#9656;';
+	}
+	for (var i = 0; i < anak.length; i++) {
+		if (!buka && anak[i].getAttribute('data-buka') == '1') {
+			uxlBuka(anak[i]);
+		}
+		anak[i].style.display = buka ? '' : 'none';
+	}
+}
+
+// kolom per bulan di tabel rincian kelompok, tersembunyi sampai dicentang
+function uxlBulan(kotak) {
+	var wadah = kotak.closest('.uxlPanel') || kotak.parentNode.parentNode;
+	var tabel = wadah.querySelector('table.uxlTabel');
+	if (tabel) {
+		tabel.className = kotak.checked ? 'uxlTabel uxlTampilBln' : 'uxlTabel';
+	}
+}
+
+// Lihat: klik baris Budget per kelompok membuka panel rinciannya, klik lagi atau tombol Tutup menutupnya. Satu panel terbuka sekaligus.
+function uxlKelompok(el) {
+	var akar = el.closest('.uxlEks');
+	if (!akar) {
+		return;
+	}
+	var id = el.getAttribute('data-kel') || '', panel = akar.querySelectorAll('.uxlPanel'), baris = akar.querySelectorAll('.uxlKel');
+	var buka = id != '' && !el.classList.contains('aktif');
+	for (var i = 0; i < panel.length; i++) {
+		panel[i].style.display = (buka && panel[i].getAttribute('data-panel') == id) ? '' : 'none';
+	}
+	for (var j = 0; j < baris.length; j++) {
+		var aktif = buka && baris[j].getAttribute('data-kel') == id;
+		baris[j].classList.toggle('aktif', aktif);
+		var panah = baris[j].querySelector('.uxlPanah');
+		if (panah) {
+			panah.innerHTML = aktif ? '&#9662;' : '&#9656;';
+		}
+	}
+	var tuju = buka ? akar.querySelector('.uxlPanel[data-panel="' + id + '"]') : null;
+	if (tuju) {
+		tuju.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+}
+
+// Lihat: tampilkan atau sembunyikan bagian bernama (angka per bulan, daftar kode baru)
+function uxlTampil(el, nama) {
+	var akar = el.closest('.uxlEks') || document, x = akar.querySelector('[data-tempat="' + nama + '"]');
+	if (x) {
+		x.style.display = x.style.display == 'none' ? '' : 'none';
+		if (el.tagName == 'BUTTON') {
+			el.textContent = x.style.display == 'none' ? 'Lihat angka' : 'Sembunyikan angka';
+		}
+	}
+}
+
+// Lihat: baris 5 kegiatan terbesar membuka sebaran per bulan dan per blok di baris berikutnya
+function uxlTopBuka(baris) {
+	var x = baris.nextElementSibling;
+	if (x) {
+		x.style.display = x.style.display == 'none' ? '' : 'none';
+	}
+}
+
 function bukaSemua(tombol) {
 	var baris = tombol.parentNode.querySelectorAll('tr[data-sisa]');
 	for (var i = 0; i < baris.length; i++) {
@@ -433,6 +514,30 @@ function tutupUpload(tahun, unit, jenis) {
 	aksiUnit('tutup', tahun, unit, jenis, 'Tutup', 'Tutup budget ' + tahun + ' unit ' + unit + '? Setelah ditutup, data tidak bisa diganti lewat upload.');
 }
 
+// Buka Kembali: alasan wajib (dicek juga di server), tercatat di Riwayat
+function bukaUpload(tahun, unit, jenis) {
+	if (!/^20\d\d$/.test(tahun) || unit == '' || jenis == '') {
+		return;
+	}
+	var kotak = alertify.confirm('Buka Kembali', 'Buka kembali budget ' + amanHtml(tahun) + ' unit ' + amanHtml(unit) + '? Data bisa diubah, dihapus, atau diganti upload lagi sampai ditutup ulang.'
+		+ '<p style="margin:8px 0 2px;">Alasan (wajib)</p><input type=text id=alasanBuka class=myinputtext maxlength=200 style="width:98%;">',
+		function () {
+			var alasan = document.getElementById('alasanBuka').value.replace(/^\s+|\s+$/g, '');
+			if (alasan.length < 5) {
+				alertify.error('Alasan buka kembali wajib diisi (minimal 5 huruf).');
+				return false;
+			}
+			var param = 'method=buka&tahun=' + encodeURIComponent(tahun) + '&unit=' + encodeURIComponent(unit) + '&jenis=' + encodeURIComponent(jenis) + '&alasan=' + encodeURIComponent(alasan);
+			kirimPerintah(param, function (isi) {
+				alertify.alert('Info', isi);
+				daftarUpload();
+			});
+		},
+		function () { }
+	);
+	kotak.set('labels', { ok: 'Buka Kembali', cancel: 'Batal' });
+}
+
 /* =====================================================================================
  * BARU dan RINCIAN UNIT di halaman: tambah, ubah, hapus satu baris (slave: lib/bgtUbahBudget.php)
  * ===================================================================================== */
@@ -447,27 +552,20 @@ function inputBaru() {
 
 function gantiJenisInput() {
 	var jenis = document.getElementById('jenisInput'), o = jenis.options[jenis.selectedIndex];
-	var unit = (o.getAttribute('data-unit') || ''), daftar = unit == '' ? [] : unit.split(', '), i;
+	var unit = (o.getAttribute('data-unit') || ''), daftar = unit == '' ? [] : unit.split(', '), nama = (o.getAttribute('data-nama') || '').split('|'), i;
 	var pilih = document.getElementById('unitInput');
 	pilih.options.length = 0;
 	if (daftar.length != 1) {
 		pilih.options[0] = new Option('', '');
 	}
 	for (i = 0; i < daftar.length; i++) {
-		pilih.options[pilih.options.length] = new Option(daftar[i], daftar[i]);
+		pilih.options[pilih.options.length] = new Option(nama[i] || daftar[i], daftar[i]);
 	}
-	var bagian = document.getElementById('bagianInput');
-	bagian.options.length = 0;
-	if (jenis.value == 'KEBUN') {
-		bagian.options[0] = new Option('Kegiatan', 'KEGIATAN');
-	}
-	bagian.options[bagian.options.length] = new Option('Biaya Umum', 'UMUM');
-	bagian.options[bagian.options.length] = new Option('Capex', 'CAPEX');
 	segarkanSelect2();
 	tutupForm();
 }
 
-// Form baris baru untuk tahun dan unit yang dipilih, unit yang belum punya budget juga boleh
+// Baru = langsung ke Rincian unit yang dipilih (unit yang belum punya budget juga boleh); baris ditambah dari tombol di sana
 function bukaFormBaru() {
 	var tahun = document.getElementById('tahunInput').value, jenis = document.getElementById('jenisInput').value, unit = document.getElementById('unitInput').value;
 	if (!/^20\d\d$/.test(tahun)) {
@@ -482,8 +580,7 @@ function bukaFormBaru() {
 		alertify.alert('Info', 'Budget Pabrik hanya bisa diisi lewat Upload Excel.');
 		return;
 	}
-	dilihat = { tahun: tahun, unit: unit, jenis: jenis };
-	ubahBaris(document.getElementById('bagianInput').value, '', 'TAMBAH');
+	bukaRincian(tahun, unit, jenis);
 }
 
 // Rincian satu unit di halaman. Dipanggil ikon Edit di daftar dan sesudah baris disimpan.
@@ -505,6 +602,14 @@ function tutupForm() {
 	var w = document.getElementById('wadahForm');
 	if (w) {
 		jQuery(w).find('select.select2-hidden-accessible').select2('destroy');
+		// form yang tampil di bawah baris tabel dikembalikan dulu ke tempat asalnya, baris sisipannya dibuang
+		var tr = w.closest('tr.barisForm');
+		if (tr) {
+			var gulir = tr.closest('details').lastElementChild;
+			gulir.style.maxHeight = gulir.getAttribute('data-tinggi') || '480px';
+			taruhForm(true);
+			tr.parentNode.removeChild(tr);
+		}
 		w.innerHTML = '';
 		w.style.display = 'none';
 	}
@@ -674,6 +779,181 @@ function simpanKode(kode) {
 	setujuiUbah('Ganti ke Kode Asli', paramUbah('ubahhitung', 'VRA', kode, 'UBAH', '') + '&kodebaru=' + encodeURIComponent(baru), '');
 }
 
+/* ---- panel Kode BARU: semua kode sementara unit ini dalam satu tabel, diganti sekaligus ----
+ * Tiap baris yang dicentang diperiksa dulu satu per satu dengan ubahhitung (tidak menyimpan), lalu setelah disetujui
+ * disimpan satu per satu dengan ubahsimpan yang sama dengan tombol Ganti ke kode asli, jadi riwayat tercatat per baris. */
+var dataKodeBaru = null;
+
+function bukaKodeBaru() {
+	if (!dilihat || dilihat.unit == '') {
+		return;
+	}
+	kirimUbah('method=kodebaru&tahun=' + encodeURIComponent(dilihat.tahun) + '&unit=' + encodeURIComponent(dilihat.unit) + '&jenis=' + encodeURIComponent(dilihat.jenis), function (isi) {
+		var d = JSON.parse(isi);
+		dataKodeBaru = d;
+		if (d.daftar.length == 0) {
+			alertify.alert('Info', 'Tidak ada kode BARU (kegiatan, akun, Capex, atau kendaraan pengajuan baru) di unit ' + amanHtml(dilihat.unit) + '.');
+			return;
+		}
+		var h = '<fieldset><legend><b>Kode BARU unit ' + amanHtml(dilihat.unit) + ' tahun ' + amanHtml(dilihat.tahun) + '</b></legend><div id=formUbah>'
+			+ '<p style="margin:0 0 8px;">Pilih kode asli tiap baris (sudah diisi saran yang namanya paling mirip), centang, lalu Simpan yang dipilih. Rupiah dan sebarannya tetap, hanya kodenya yang diganti.</p>'
+			+ '<div style="overflow:auto;max-height:520px;"><table class=sortable cellspacing=1 cellpadding=4 border=0><thead><tr class=rowheader><th align=center><input type=checkbox title="Centang semua" onclick="centangKodeBaru(this.checked)"></th>'
+			+ '<th align=center>Jenis</th><th align=center>Kode sementara</th><th align=center>Nama</th><th align=center>Rp</th><th align=center>Kode asli</th></tr></thead><tbody>';
+		d.daftar.forEach(function (r, i) {
+			h += '<tr class=rowcontent><td align=center>' + (r.salah ? '' : '<input type=checkbox class=pilihKodeBaru data-i=' + i + '>') + '</td><td nowrap>' + amanHtml(r.judul) + '</td>'
+				+ '<td nowrap>' + amanHtml(r.jenis == 'CAPEX' ? r.info : r.kode) + '</td><td>' + amanHtml(r.nama) + (r.jenis != 'CAPEX' && r.info ? '<br><small>' + amanHtml(r.info) + '</small>' : '') + '</td>'
+				+ '<td align=right nowrap>' + rapiAngka(r.rp, 0) + '</td><td>';
+			if (r.salah) {
+				h += '<small>' + amanHtml(r.salah) + '</small>';
+			} else if (r.pilih == 'barang') {
+				h += '<select class="kodeAsliBaru pilihBarangBaru" data-i=' + i + ' style="width:400px;"><option value=""></option></select>';
+			} else {
+				var semua = d[r.pilih], saran = {}, j;
+				h += '<select class=kodeAsliBaru data-i=' + i + ' style="width:400px;"><option value=""></option><optgroup label="Paling mirip">';
+				r.saran.forEach(function (k) { saran[k] = 1; });
+				for (j = 0; j < semua.length; j++) {
+					if (saran[semua[j][0]]) {
+						h += opsi(semua[j][0], semua[j][1], semua[j][0] == r.saran[0]);
+					}
+				}
+				h += '</optgroup><optgroup label="Semua">';
+				for (j = 0; j < semua.length; j++) {
+					if (!saran[semua[j][0]]) {
+						h += opsi(semua[j][0], semua[j][1]);
+					}
+				}
+				h += '</optgroup></select>';
+			}
+			h += '</td></tr>';
+		});
+		h += '</tbody></table></div><p style="margin:8px 0 4px;"><small>Kegiatan: kegiatan dengan akun yang sama tampil paling atas; tidak bisa setelah budget ditutup. Akun dan kendaraan tetap bisa diganti setelah ditutup.'
+			+ ' Capex: ketik kode atau nama barang di master (diganti lewat Ubah Capex, jadi mengikuti aturan ubah biasa). Material pengajuan baru diganti dari form kegiatannya.</small></p>'
+			+ '<button class=mybutton id=tombolKodeBaru onclick=simpanKodeBaru()>Simpan yang dipilih</button> <button class=mybutton onclick=tutupForm()>Tutup</button></div></fieldset>';
+		tampilForm(h);
+		var w = document.getElementById('wadahForm');
+		jQuery(w).find('select.kodeAsliBaru').not('.pilihBarangBaru').select2({ placeholder: 'Pilih kode asli', width: 'style', language: teksSelect2 });
+		jQuery(w).find('select.pilihBarangBaru').select2({
+			placeholder: 'Ketik kode atau nama barang', width: 'style', allowClear: true, language: teksSelect2,
+			ajax: {
+				url: tujuanUpload, type: 'post', dataType: 'json', delay: 300,
+				data: function (p) {
+					return { method: 'ubahbarang', tahun: dilihat.tahun, unit: dilihat.unit, jenis: dilihat.jenis, bagian: 'CAPEX', aksi: 'TAMBAH', cari: p.term || '' };
+				}
+			}
+		});
+		// memilih kode asli langsung mencentang barisnya
+		jQuery(w).find('select.kodeAsliBaru').on('change', function () {
+			var c = w.querySelector('input.pilihKodeBaru[data-i="' + this.getAttribute('data-i') + '"]');
+			if (c) {
+				c.checked = this.value != '';
+			}
+		});
+	});
+}
+
+function centangKodeBaru(pilih) {
+	var c = document.querySelectorAll('#wadahForm input.pilihKodeBaru'), i;
+	for (i = 0; i < c.length; i++) {
+		c[i].checked = pilih;
+	}
+}
+
+function kirimTeks(param) {
+	return fetch(tujuanUpload, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: param }).then(function (r) {
+		return r.text();
+	}).then(function (t) {
+		t = t.replace(/^\s+/, '');
+		if (t.substr(0, 6) != 'OK####') {
+			throw new Error(t.replace(/^(Warning|Error) : /, ''));
+		}
+		return t.substr(6);
+	});
+}
+
+// parameter ubahhitung satu baris. Capex: isi baris diambil dari form ubah Capex, hanya barangnya yang diganti.
+function paramKodeBaru(r, baru) {
+	if (r.jenis != 'CAPEX') {
+		return Promise.resolve(paramUbah('ubahhitung', r.jenis, r.kode, 'UBAH', '') + '&kodebaru=' + encodeURIComponent(baru));
+	}
+	return kirimTeks(paramUbah('ubahform', 'CAPEX', r.kode, 'UBAH', '')).then(function (isi) {
+		var d = JSON.parse(isi), i = d.isi;
+		var x = { aset: i.aset, akun: i.akun, barang: baru, barangbaru: 0, nama: i.nama, spesifikasi: i.spesifikasi, kegunaan: i.kegunaan, qty: i.qty, harga: i.harga, bulan: i.bulan };
+		return paramUbah('ubahhitung', 'CAPEX', r.kode, 'UBAH', '') + '&sidik=' + encodeURIComponent(d.sidik) + '&isi=' + encodeURIComponent(JSON.stringify(x));
+	});
+}
+
+async function simpanKodeBaru() {
+	var w = document.getElementById('wadahForm'), c = w.querySelectorAll('input.pilihKodeBaru:checked'), kerja = [], kosong = [], dobel = {}, i;
+	for (i = 0; i < c.length; i++) {
+		var n = c[i].getAttribute('data-i'), r = dataKodeBaru.daftar[n], baru = w.querySelector('select.kodeAsliBaru[data-i="' + n + '"]').value;
+		if (baru == '') {
+			kosong.push(r.kode);
+			continue;
+		}
+		var k = r.jenis + '|' + baru;
+		if (dobel[k] && r.jenis != 'CAPEX') {
+			alertify.alert('Info', amanHtml(baru) + ' dipilih untuk dua kode sementara (' + amanHtml(dobel[k]) + ' dan ' + amanHtml(r.kode) + '). Satu kode asli hanya untuk satu kode sementara.');
+			return;
+		}
+		dobel[k] = r.kode;
+		kerja.push({ r: r, baru: baru, teks: w.querySelector('select.kodeAsliBaru[data-i="' + n + '"]').selectedOptions[0].textContent });
+	}
+	if (kosong.length > 0) {
+		alertify.alert('Info', 'Kode asli belum dipilih untuk: ' + amanHtml(kosong.join(', ')) + '.');
+		return;
+	}
+	if (kerja.length == 0) {
+		alertify.alert('Info', 'Belum ada baris yang dicentang.');
+		return;
+	}
+	var tombol = document.getElementById('tombolKodeBaru');
+	tombol.disabled = true;
+	// periksa dulu semua baris tanpa menyimpan
+	for (i = 0; i < kerja.length; i++) {
+		tombol.textContent = 'Memeriksa ' + (i + 1) + '/' + kerja.length + '...';
+		try {
+			kerja[i].param = await paramKodeBaru(kerja[i].r, kerja[i].baru);
+			await kirimTeks(kerja[i].param);
+		} catch (e) {
+			kerja[i].salah = e.message;
+		}
+	}
+	tombol.disabled = false;
+	tombol.textContent = 'Simpan yang dipilih';
+	var lolos = kerja.filter(function (x) { return !x.salah; }), h = '<table class=sortable cellspacing=1 cellpadding=4 border=0 width=100%><thead><tr class=rowheader><th>Kode sementara</th><th>Kode asli</th><th>Rp</th><th>Hasil periksa</th></tr></thead><tbody>';
+	kerja.forEach(function (x) {
+		h += '<tr class=rowcontent><td nowrap>' + amanHtml(x.r.jenis == 'CAPEX' ? x.r.nama : x.r.kode) + '</td><td>' + amanHtml(x.teks) + '</td><td align=right nowrap>' + rapiAngka(x.r.rp, 0) + '</td><td>' + (x.salah ? '<span style="color:#B00020;">' + amanHtml(x.salah) + '</span>' : 'Bisa disimpan') + '</td></tr>';
+	});
+	h += '</tbody></table>';
+	if (lolos.length == 0) {
+		alertify.alert('Ganti ke Kode Asli', '<p style="margin:0 0 8px;">Tidak ada baris yang bisa disimpan.</p>' + h);
+		return;
+	}
+	alertify.confirm('Ganti ke Kode Asli', '<p style="margin:0 0 8px;">' + lolos.length + ' dari ' + kerja.length + ' baris bisa disimpan. Total budget unit tidak berubah.</p>' + h
+		+ '<p style="margin:8px 0 2px;">Alasan (boleh kosong)</p><input type=text id=alasanUbah class=myinputtext maxlength=200 style="width:98%;">',
+		async function () {
+			var alasan = document.getElementById('alasanUbah').value, ok = 0, gagal = [];
+			for (var j = 0; j < lolos.length; j++) {
+				try {
+					await kirimTeks(lolos[j].param.replace('method=ubahhitung', 'method=ubahsimpan') + '&alasan=' + encodeURIComponent(alasan));
+					ok++;
+				} catch (e) {
+					gagal.push((lolos[j].r.jenis == 'CAPEX' ? lolos[j].r.nama : lolos[j].r.kode) + ': ' + e.message);
+				}
+			}
+			tutupForm();
+			if (ok > 0) {
+				alertify.success(ok + ' kode sementara sudah diganti ke kode asli.');
+			}
+			if (gagal.length > 0) {
+				alertify.alert('Info', 'Tidak tersimpan:<br>' + gagal.map(amanHtml).join('<br>'));
+			}
+			segarkanRincian();
+		},
+		function () { }
+	).set('labels', { ok: 'Simpan', cancel: 'Batal' });
+}
+
 // Hitung dulu di server tanpa menyimpan, tampilkan total lama, baru, dan selisih, lalu simpan bila disetujui
 function setujuiUbah(judul, param, ket) {
 	kirimUbah(param, function (isi) {
@@ -750,8 +1030,23 @@ function muatTab(nama, panel) {
 }
 
 // Form tampil di tab yang sedang dibuka. Di layar Baru (belum ada tab) form tetap di tempat asalnya, di atas isiRincian.
+// Form dari ikon di satu baris tabel Rincian tampil tepat di bawah baris itu (barisForm), selebar kotak tabelnya.
 function taruhForm(asal) {
 	var w = document.getElementById('wadahForm'), rincian = document.getElementById('isiRincian');
+	if (!asal && barisForm && rincian.contains(barisForm) && barisForm.closest('details')) {
+		var gulir = barisForm.closest('details').lastElementChild, tr = document.createElement('tr'), td = tr.insertCell(0), div = document.createElement('div');
+		tr.className = 'barisForm';
+		td.colSpan = barisForm.cells.length;
+		td.style.padding = '0';
+		div.style.cssText = 'position:sticky;left:0;box-sizing:border-box;padding:2px 4px;white-space:normal;width:' + Math.max(600, gulir.clientWidth - 2) + 'px;';
+		div.appendChild(w);
+		td.appendChild(div);
+		barisForm.parentNode.insertBefore(tr, barisForm.nextSibling);
+		// tinggi kotak tabel dibuka selama form tampil, supaya form tidak ikut tergulung di kotak 480px
+		gulir.setAttribute('data-tinggi', gulir.style.maxHeight);
+		gulir.style.maxHeight = 'none';
+		return;
+	}
 	var tempat = asal ? null : rincian.querySelector('div[data-panel=' + tabRincian + '] .tempatForm');
 	if (tempat) {
 		tempat.appendChild(w);
@@ -763,8 +1058,119 @@ function taruhForm(asal) {
 // Ganti seluruh isi Rincian unit. Form dipindah keluar dulu supaya wadahnya tidak ikut terhapus.
 function pasangRincian(isi) {
 	tutupForm();
+	barisForm = null;
 	taruhForm(true);
 	document.getElementById('isiRincian').innerHTML = isi;
+	if (!document.getElementById('gayaUbahLangsung')) {
+		var g = document.createElement('style');
+		g.id = 'gayaUbahLangsung';
+		g.textContent = 'td.selUbah{cursor:pointer;text-decoration:underline dotted #1E5896;text-underline-offset:3px;}td.selUbah:hover{background-color:#FFF4C2 !important;}'
+			+ 'td.selUbah input{width:120px;text-align:right;box-sizing:border-box;}tr.barisForm>td{background-color:#FFFFFF !important;}';
+		document.head.appendChild(g);
+	}
+}
+
+/* ---- ubah angka langsung di tabel Rincian (Fisik, Tenaga Kerja, Kontrak) ----
+ * Klik angka, ketik, Enter. Isi baris lainnya diambil dari form ubah di server (sama dengan ikon Ubah), jadi
+ * material, VRA, dan sebaran tetap. Simpannya lewat Periksa dan Simpan yang sama, tercatat di Riwayat Perubahan. */
+var barisForm = null; // baris tabel Rincian yang ikonnya terakhir diklik
+var selUbah = null;   // sel yang sedang diubah: [td, isi lama]
+
+document.addEventListener('click', function (e) {
+	var t = e.target, rincian = document.getElementById('isiRincian');
+	if (!rincian || !rincian.contains(t) || t.closest('#wadahForm')) {
+		return;
+	}
+	var td = t.closest('td.selUbah');
+	if (td && !td.querySelector('input')) {
+		mulaiUbahSel(td);
+		return;
+	}
+	if (t.tagName == 'IMG' && t.closest('details')) {
+		barisForm = t.closest('tr');
+	} else if (t.tagName == 'BUTTON') {
+		barisForm = null;
+	}
+}, true);
+
+function batalUbahSel() {
+	if (selUbah) {
+		selUbah[0].innerHTML = selUbah[1];
+		selUbah = null;
+	}
+}
+
+function mulaiUbahSel(td) {
+	batalUbahSel();
+	selUbah = [td, td.innerHTML];
+	var n = Number(td.getAttribute('data-nilai')) || 0, desimal = td.getAttribute('data-inline') == 'fisik' ? 5 : 2;
+	td.innerHTML = '<input type=text class=myinputtextnumber value="' + (n == 0 ? '' : Math.round(n * Math.pow(10, desimal)) / Math.pow(10, desimal)) + '">';
+	var el = td.firstChild;
+	el.focus();
+	el.select();
+	el.onkeydown = function (e) {
+		if (e.key == 'Enter') {
+			e.preventDefault();
+			simpanUbahSel(td, el.value);
+		} else if (e.key == 'Escape') {
+			batalUbahSel();
+		}
+	};
+	el.onblur = function () {
+		setTimeout(function () {
+			if (selUbah && selUbah[0] == td && td.querySelector('input') == el) {
+				batalUbahSel();
+			}
+		}, 150);
+	};
+}
+
+function simpanUbahSel(td, teks) {
+	teks = String(teks).replace(/,/g, '').trim();
+	if (!/^\d*\.?\d*$/.test(teks) || teks == '.') {
+		alertify.alert('Info', 'Isi dengan angka, contoh 1500000 atau 12.5 (titik untuk desimal).');
+		return;
+	}
+	var tr = td.closest('tr'), bagian = tr.getAttribute('data-ubah'), kode = tr.getAttribute('data-kode'), fase = tr.getAttribute('data-fase') || '';
+	var nama = td.getAttribute('data-inline'), baru = Number(teks) || 0, lama = Number(td.getAttribute('data-nilai')) || 0;
+	batalUbahSel();
+	if (Math.abs(baru - lama) < 0.000005) {
+		return;
+	}
+	kirimUbah(paramUbah('ubahform', bagian, kode, 'UBAH', fase), function (isi) {
+		var d = JSON.parse(isi), x = isiUbahSel(d, nama, baru), judul = { fisik: 'Fisik', tk: 'Tenaga Kerja', kontrak: 'Kontrak' }[nama];
+		var ket = judul + ' ' + kode + (bagian == 'KEGIATAN' ? ' fase ' + d.pilihfase : '') + ': ' + rapiAngka(lama, nama == 'fisik' ? 2 : 0) + ' menjadi ' + rapiAngka(baru, nama == 'fisik' ? 2 : 0) + '.'
+			+ (nama == 'fisik' && x.tk != d.isi.tk ? ' Tenaga Kerja ikut Rp/Satuan lama (' + rapiAngka(d.isi.tk / d.isi.fisik, 2) + ').' : '') + ' Sebaran per bulan mengikuti pola yang sekarang.';
+		setujuiUbah('Ubah ' + judul, paramUbah('ubahhitung', bagian, kode, 'UBAH', bagian == 'KEGIATAN' ? d.pilihfase : '') + '&sidik=' + encodeURIComponent(d.sidik) + '&isi=' + encodeURIComponent(JSON.stringify(x)), ket);
+	});
+}
+
+// isi yang dikirim sama bentuknya dengan simpanUbah(), dari isi tersimpan dengan satu angka diganti
+function isiUbahSel(d, nama, baru) {
+	var i = d.isi, x;
+	var persen = i.persen ? i.persen.map(function (n) { return Math.round(n * 100 * 1000000) / 1000000; }) : null;
+	if (d.bagian == 'UMUM') {
+		x = { tk: i.tk, kontrak: i.kontrak, persen: persen, vra: i.vra || [], akun: d.kode, material: i.material, vrarp: i.vrarp || 0 };
+		x[nama] = baru;
+		return x;
+	}
+	x = { tk: i.tk, kontrak: i.kontrak, persen: persen, vra: i.vra || [], fase: d.pilihfase, kegiatan: d.kode, fisik: i.fisik, rotasi: i.rotasi, satuan: i.satuan, bulanfisik: i.bulanfisik,
+		material: (i.material || []).map(function (m) {
+			return { barang: m.barang, baru: m.baru ? 1 : 0, nama: m.nama || '', satuan: m.satuan || '', kelompok: m.kelompok || '', jumlah: m.jumlah, harga: m.harga, bulan: m.bulan || null };
+		}) };
+	if (/^(newreq|conserv)/i.test(d.kode)) {
+		x.nama = i.nama;
+		x.akun = i.akun;
+	}
+	if (nama == 'fisik') {
+		// Rp/Satuan Tenaga Kerja tetap, fisik per bulan dibagi menurut pola lama
+		if (i.fisik > 0 && i.tk > 0) {
+			x.tk = Math.round(i.tk / i.fisik * baru * 100) / 100;
+		}
+		x.bulanfisik = jumlahkan(i.bulanfisik || []) > 0 ? bagiBulan(baru, i.bulanfisik, 5) : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+	}
+	x[nama] = baru;
+	return x;
 }
 
 /* ---- form Areal Kebun (Rincian unit) ---- */
@@ -821,7 +1227,7 @@ function tampilAreal() {
 	if (!buka) {
 		h += '<div style="padding:6px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;">Budget unit ini sudah ditutup (' + amanHtml(d.tutup) + '), Areal hanya bisa dilihat.</div>';
 	} else if (d.kegiatan) {
-		h += '<div style="padding:6px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;">Unit ini sudah punya kegiatan. Kalau luas berubah, pembagian biaya kegiatan ke blok dihitung ulang (total per kegiatan dan sebaran bulan tetap). Dampaknya tampil dulu sebelum disimpan.</div>';
+		h += '<div style="padding:6px;margin:5px 0;background-color:#FCF3CF;color:#7D6608;">Luas berubah = biaya kegiatan dibagi ulang ke blok (total dan sebaran bulan tetap). Dampaknya tampil dulu sebelum disimpan.</div>';
 	}
 	for (i = 0; i < d.baris.length; i++) {
 		if (d.baris[i].divisi != '') {
@@ -832,7 +1238,7 @@ function tampilAreal() {
 	Object.keys(divisi).sort().forEach(function (x) {
 		h += '<option value="' + amanHtml(x) + '">' + amanHtml(x) + '</option>';
 	});
-	h += '</select> <small>' + d.baris.length + ' blok. Mutasi = Ha TM+TBM tahun ini dikurangi Ha tahun lalu. Rencana TB yang bloknya belum ada di Setup Blok: klik Tambah Rencana TB, luas dan biayanya disimpan di divisi.</small></div>';
+	h += '</select> <small>' + d.baris.length + ' blok &middot; Mutasi = Ha TM+TBM dikurangi Ha tahun lalu <span title="Rencana TB yang bloknya belum ada di Setup Blok: klik Tambah Rencana TB, luas dan biayanya disimpan di divisi." style="cursor:help;color:#1F6FB2;">(?)</span></small></div>';
 	h += '<div class=gulirAreal style="overflow:auto;max-height:62vh;border:1px solid #C8C8C8;"><table class=sortable cellspacing=1 cellpadding=3 border=0 width=100%><thead><tr class=rowheader><th>Divisi</th><th>Blok</th><th>Inti/ Plasma</th><th>Tahun Tanam</th><th>Ha Tahun Lalu</th>';
 	for (k = 0; k < kolom.length; k++) {
 		h += '<th>' + amanHtml(d.kolom[kolom[k]]) + '</th>';
@@ -854,7 +1260,7 @@ function tampilAreal() {
 		h += '<td class=hitung data-total="' + kolom[k] + '"></td>';
 	}
 	h += '<td class=hitung id=arealPlanted></td><td class=hitung id=arealMutasi></td></tr></tfoot></table></div>';
-	h += '<div class=barTombol>' + tombol + (buka ? ' <small>Periksa dan Simpan memeriksa blok ke Setup Blok, lalu menampilkan Areal lama dan baru serta dampaknya ke pembagian kegiatan. Data tersimpan sesudah Anda klik Simpan di jendela itu.</small>' : '') + '</div></div>';
+	h += '<div class=barTombol>' + tombol + (buka ? ' <small title="Periksa dan Simpan memeriksa blok ke Setup Blok, lalu menampilkan Areal lama dan baru serta dampaknya ke pembagian kegiatan.">Data baru tersimpan sesudah klik Simpan di jendela pemeriksaan.</small>' : '') + '</div></div>';
 	tampilForm(h);
 	pasangSelect2(document.getElementById('formAreal'));
 	hitungAreal();
@@ -944,6 +1350,11 @@ function simpanAreal() {
 }
 
 // Ukuran dipasang dua kali: popup yang baru saja ditutup masih menghapus ukurannya setelah dibuka lagi
+// Petunjuk lengkap Upload Excel di jendela terpisah, supaya kotak Cara pakai tetap pendek
+function bukaPetunjuk() {
+	bukaPopup2('Petunjuk lengkap Upload Excel', "<div style='overflow:auto;height:100%;width:100%;'>" + document.getElementById('isiPetunjuk').innerHTML + '</div>', '70%', '80%');
+}
+
 function bukaPopup2(judul, isi, lebar, tinggi) {
 	var popup = alertify.popup2(judul, isi).set({ 'resizable': true, 'maximizable': true, 'overflow': false, 'autoReset': false });
 	popup.resizeTo(lebar, tinggi);
@@ -1043,8 +1454,15 @@ function gantiAngka(el) {
 	if (nama == 'fisik') {
 		bln = duaBelas('f');
 		isiDuaBelas('f', bagiBulan(nilaiAngka(el), jumlahkan(bln) > 0 ? bln : [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 5));
+		tkIkutTarif();
 	} else if (/^f\d+$/.test(nama)) {
 		isiAngka(cariIsian('fisik'), Math.round(jumlahkan(duaBelas('f')) * 100000) / 100000);
+		tkIkutTarif();
+	} else if (nama == 'tarif') {
+		tkIkutTarif(true);
+	} else if (nama == 'tk' && cariIsian('tarif')) {
+		var fisik = nilaiAngka(cariIsian('fisik'));
+		isiAngka(cariIsian('tarif'), fisik > 0 ? nilaiAngka(el) / fisik : 0);
 	} else if (nama == 'jumlah' && baris) {
 		bln = duaBelas('m', baris);
 		if (jumlahkan(bln) > 0) {
@@ -1052,6 +1470,8 @@ function gantiAngka(el) {
 		}
 	} else if (/^m\d+$/.test(nama) && baris) {
 		isiAngka(cariIsian('jumlah', baris), Math.round(jumlahkan(duaBelas('m', baris)) * 100000) / 100000);
+	} else if ((nama == 'qty' || nama == 'hargacapex') && !formUbah.cicil) {
+		isiBulanBeli();
 	} else if (nama == 'qty' || nama == 'hargacapex') {
 		bln = duaBelas('c');
 		if (jumlahkan(bln) > 0) {
@@ -1163,6 +1583,12 @@ function formBiaya(d, x) {
 			+ '<tr class=isiBaru style="display:none;"><td>Kode Akun Baru</td><td><input type=text class=myinputtext data-nama=kodeakunbaru maxlength=11 style="width:150px;" placeholder="otomatis"></td></tr>'
 			+ '<tr class=isiBaru style="display:none;"><td>Nama Akun</td><td><input type=text class=myinputtext data-nama=namaakunbaru maxlength=100 style="width:412px;"></td></tr>';
 	}
+	if (kegiatan) {
+		// Fisik dulu, lalu Rp/Satuan: Tenaga Kerja = Fisik x Rp/Satuan. Tenaga Kerja tetap boleh diketik, Rp/Satuan menyesuaikan.
+		h += '<tr><td>Fisik setahun</td><td>' + kotakAngka('fisik', x.fisik, 150, '', 2) + ' Satuan <input type=text class=myinputtext data-nama=satuan maxlength=15 style="width:70px;" title="Satuan" value="' + amanHtml(x.satuan) + '">'
+			+ ' <small>Terbagi ke 12 bulan mengikuti pola sebaran (rata kalau belum ada).</small></td></tr>'
+			+ '<tr><td>Rp/Satuan TK</td><td>' + kotakAngka('tarif', x.fisik > 0 ? x.tk / x.fisik : 0, 150, '', 2) + ' <small>Tenaga Kerja = Fisik x Rp/Satuan.</small></td></tr>';
+	}
 	h += '<tr><td>Tenaga Kerja (Rp)</td><td>' + kotakAngka('tk', x.tk, 150) + '</td></tr>';
 	if (!kegiatan) {
 		h += '<tr><td>Material (Rp)</td><td>' + kotakAngka('material', x.material, 150) + '</td></tr>';
@@ -1172,11 +1598,9 @@ function formBiaya(d, x) {
 	}
 	h += '<tr><td>Kontrak (Rp)</td><td>' + kotakAngka('kontrak', x.kontrak, 150) + '</td></tr>';
 	if (kegiatan) {
-		h += '<tr><td>Fisik setahun</td><td>' + kotakAngka('fisik', x.fisik, 150) + ' Satuan <input type=text class=myinputtext data-nama=satuan maxlength=15 style="width:70px;" title="Satuan" value="' + amanHtml(x.satuan) + '">'
-			+ ' <small>Diisi setahun, terbagi rata ke 12 bulan di Sebaran (bisa diubah per bulan).</small></td></tr>'
-			+ '<tr><td>Rotasi</td><td>' + kotakAngka('rotasi', x.rotasi, 150) + '</td></tr>';
+		h += '<tr><td>Rotasi</td><td>' + kotakAngka('rotasi', x.rotasi, 150) + '</td></tr>';
 	}
-	h += '</table></fieldset>';
+	h += '</table>' + (kegiatan ? '<small>Biaya baris ini dibagi otomatis ke blok menurut luas di Areal, tidak perlu memilih blok.</small>' : '') + '</fieldset>';
 	if (kegiatan) {
 		h += '<fieldset><legend><b>Material</b></legend><table class="sortable lebar" id=tabelMaterial cellspacing=1 cellpadding=4 border=0><thead><tr class=rowheader><th align=center>Barang</th><th align=center style="width:110px;">Jumlah</th><th align=center style="width:60px;">Sat</th><th align=center style="width:130px;">Harga (Rp)</th><th align=center style="width:130px;">Total (Rp)</th><th align=center style="width:140px;">Jadwal</th><th style="width:24px;"></th></tr></thead>'
 			+ '<tfoot class=kosong><tr class=rowcontent><td colspan=7>Belum ada barang</td></tr></tfoot></table>'
@@ -1189,13 +1613,38 @@ function formBiaya(d, x) {
 	}
 	// % tersimpan sebagai pecahan, di form ditulis persen
 	var persen = x.persen ? x.persen.map(function (n) { return Math.round(n * 100 * 1000000) / 1000000; }) : null;
-	h += '<fieldset><legend><b>Sebaran 12 Bulan</b></legend><label><input type=checkbox id=ikutSebaran onclick=gantiSebaran()' + (persen ? '' : ' checked') + '> ' + (kegiatan ? '% mengikuti Fisik per bulan (rata 12 bulan kalau Fisik kosong)' : 'Bagi rata 12 bulan') + '</label>'
-		+ '<div style="overflow:auto;margin-top:4px;">' + kepalaBulan('') + (kegiatan ? barisBulan('Fisik', 'f', x.bulanfisik, 70, 'jmlFisik') : '') + barisBulan('%', 'p', persen, 70, 'jmlPersen', persen ? '' : 'readonly', 2)
+	h += '<fieldset><legend><b>Sebaran 12 Bulan</b></legend><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span id=ringkasSebaran></span>'
+		+ '<button class=mybutton id=tombolSebaran onclick=bukaSebaran()>Ubah per bulan</button></div>'
+		+ '<div id=tabelSebaran style="display:none;margin-top:6px;"><label><input type=checkbox id=ikutSebaran onclick=gantiSebaran()' + (persen ? '' : ' checked') + '> ' + (kegiatan ? '% mengikuti Fisik per bulan (rata 12 bulan kalau Fisik kosong)' : 'Bagi rata 12 bulan') + '</label>'
+		+ '<div style="overflow:auto;margin-top:4px;">' + kepalaBulan('') + (kegiatan ? barisBulan('Fisik', 'f', x.bulanfisik, 70, 'jmlFisik', '', 2) : '') + barisBulan('%', 'p', persen, 70, 'jmlPersen', persen ? '' : 'readonly', 2)
 		+ '<tr class=rowcontent><td>Rp</td>';
 	for (i = 0; i < 12; i++) {
 		h += '<td class=hitung id=rpBulan' + i + '></td>';
 	}
-	return h + '<td class=hitung id=jmlRp style="font-weight:bold;"></td></tr></tbody></table></div></fieldset>';
+	return h + '<td class=hitung id=jmlRp style="font-weight:bold;"></td></tr></tbody></table></div></div></fieldset>';
+}
+
+function bukaSebaran() {
+	var t = document.getElementById('tabelSebaran'), buka = t.style.display == 'none';
+	t.style.display = buka ? '' : 'none';
+	document.getElementById('tombolSebaran').textContent = buka ? 'Sembunyikan per bulan' : 'Ubah per bulan';
+}
+
+// satu baris keterangan sebaran: dasar pembagiannya dan bulan terbesar
+function ringkasSebaran(rp) {
+	var el = document.getElementById('ringkasSebaran');
+	if (!el) {
+		return;
+	}
+	var ikut = document.getElementById('ikutSebaran').checked, f = formUbah.bagian == 'KEGIATAN' ? jumlahkan(duaBelas('f')) : 0, total = jumlahkan(rp), besar = 0, i;
+	for (i = 1; i < 12; i++) {
+		if (rp[i] > rp[besar]) {
+			besar = i;
+		}
+	}
+	var rata = rp.every(function (n) { return Math.abs(n - total / 12) <= 1; });
+	el.innerHTML = (ikut ? (f > 0 ? 'Mengikuti Fisik per bulan' : 'Rata 12 bulan') : '% per bulan diisi sendiri')
+		+ (total > 0 && !rata ? ' &middot; terbesar ' + namaBulan[besar] + ' Rp ' + rapiAngka(rp[besar], 0) + ' (' + rapiAngka(rp[besar] / total * 100, 1) + '%)' : (total > 0 ? ' &middot; Rp ' + rapiAngka(total / 12, 0) + ' per bulan' : ''));
 }
 
 function formCapex(d, x) {
@@ -1216,8 +1665,17 @@ function formCapex(d, x) {
 	[['nama', 'Nama Item', 200], ['spesifikasi', 'Spesifikasi', 200], ['kegunaan', 'Keterangan Kegunaan', 300]].forEach(function (b) {
 		h += '<tr><td>' + b[1] + '</td><td><input type=text class=myinputtext data-nama=' + b[0] + ' maxlength=' + b[2] + ' style="width:452px;" value="' + amanHtml(x[b[0]]) + '"></td></tr>';
 	});
-	h += '<tr><td>Qty</td><td>' + kotakAngka('qty', x.qty, 150) + '</td></tr><tr><td>Harga Satuan (Rp)</td><td>' + kotakAngka('hargacapex', x.harga, 150) + '</td></tr></table></fieldset>';
-	return h + '<fieldset><legend><b>Rencana Beli per Bulan (Rp)</b></legend><div style="overflow:auto;">' + kepalaBulan('') + barisBulan('Rp', 'c', x.bulan, 92, 'jmlCapex') + '</tbody></table></div></fieldset>';
+	// satu bulan beli: Rp = Qty x Harga masuk ke bulan itu. Data yang tersebar di beberapa bulan dibuka dalam tabel 12 bulan (cicil).
+	var isi = (x.bulan || []).filter(function (n) { return Number(n) > 0; }).length, satu = (x.bulan || []).findIndex(function (n) { return Number(n) > 0; });
+	d.cicil = isi > 1;
+	h += '<tr><td>Qty</td><td>' + kotakAngka('qty', x.qty, 150) + '</td></tr><tr><td>Harga Satuan (Rp)</td><td>' + kotakAngka('hargacapex', x.harga, 150) + '</td></tr>'
+		+ '<tr id=barisBulanBeli' + (d.cicil ? ' style="display:none;"' : '') + '><td>Bulan beli</td><td><select data-nama=bulanbeli style="width:150px;" onchange=isiBulanBeli()>' + opsi('', 'Pilih bulan', satu < 0);
+	for (i = 0; i < 12; i++) {
+		h += opsi(String(i), namaBulan[i], !d.cicil && i == satu);
+	}
+	h += '</select> <small>Rp = Qty x Harga masuk ke bulan ini. Beli bertahap? <a href="javascript:void(0)" onclick="modeCicil(true)">Bagi ke beberapa bulan</a></small></td></tr></table></fieldset>';
+	return h + '<fieldset id=kotakCicil' + (d.cicil ? '' : ' style="display:none;"') + '><legend><b>Rencana Beli per Bulan (Rp)</b></legend><div style="overflow:auto;">' + kepalaBulan('') + barisBulan('Rp', 'c', x.bulan, 92, 'jmlCapex') + '</tbody></table></div>'
+		+ '<small>Jumlah Jan-Des harus sama dengan Qty x Harga. <a href="javascript:void(0)" onclick="modeCicil(false)">Kembali ke satu bulan beli</a></small></fieldset>';
 }
 
 function tambahMaterial(x) {
@@ -1303,7 +1761,7 @@ var teksSelect2 = {
 
 // Dropdown di form Upload dan Baru, dipasang sekali saat halaman dibuka
 function pasangFilter() {
-	jQuery('#jenisBudget, #unitTemplate, #jenisInput, #unitInput, #bagianInput').select2({ width: 'style', language: teksSelect2 });
+	jQuery('#jenisBudget, #unitTemplate, #jenisInput, #unitInput').select2({ width: 'style', language: teksSelect2 });
 	// jQuery versi HISYS tidak menaruh kursor di kotak cari saat dropdown dibuka, jadi ditaruh sendiri supaya bisa langsung mengetik
 	jQuery(document).on('select2:open', function () {
 		setTimeout(function () {
@@ -1318,7 +1776,7 @@ function pasangFilter() {
 // Pilihan yang diganti lewat kode (bukan diklik) baru terlihat sesudah select2 diberi tahu.
 // jQuery ikut menjalankan onchange di tag select, jadi dilepas dulu supaya gantiJenis() tidak memanggil dirinya sendiri.
 function segarkanSelect2() {
-	jQuery('#jenisBudget, #unitTemplate, #jenisInput, #unitInput, #bagianInput').each(function () {
+	jQuery('#jenisBudget, #unitTemplate, #jenisInput, #unitInput').each(function () {
 		var klik = this.onchange;
 		this.onchange = null;
 		jQuery(this).trigger('change.select2');
@@ -1410,6 +1868,45 @@ function gantiKegiatanForm() {
 	}
 }
 
+// Tenaga Kerja = Fisik x Rp/Satuan. paksa: Rp/Satuan baru diketik (0 = Tenaga Kerja ikut 0)
+function tkIkutTarif(paksa) {
+	var tarif = cariIsian('tarif');
+	if (tarif && (paksa || nilaiAngka(tarif) > 0)) {
+		isiAngka(cariIsian('tk'), Math.round(nilaiAngka(cariIsian('fisik')) * nilaiAngka(tarif) * 100) / 100);
+	}
+}
+
+// Capex satu bulan beli: Rp = Qty x Harga masuk ke bulan itu, bulan lain nol
+function isiBulanBeli() {
+	var el = cariIsian('bulanbeli'), rp = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+	if (!el || formUbah.cicil) {
+		return;
+	}
+	if (el.value !== '') {
+		rp[Number(el.value)] = Math.round(nilaiAngka(cariIsian('qty')) * nilaiAngka(cariIsian('hargacapex')) * 100) / 100;
+	}
+	isiDuaBelas('c', rp);
+	hitungForm();
+}
+
+// cicil = true: Rp per bulan diisi sendiri di tabel 12 bulan (beli bertahap)
+function modeCicil(cicil) {
+	formUbah.cicil = cicil;
+	document.getElementById('kotakCicil').style.display = cicil ? '' : 'none';
+	document.getElementById('barisBulanBeli').style.display = cicil ? 'none' : '';
+	if (!cicil) {
+		var c = duaBelas('c'), besar = 0;
+		for (var i = 1; i < 12; i++) {
+			if (c[i] > c[besar]) {
+				besar = i;
+			}
+		}
+		jQuery(cariIsian('bulanbeli')).val(jumlahkan(c) > 0 ? String(besar) : '').trigger('change.select2');
+		isiBulanBeli();
+	}
+	hitungForm();
+}
+
 function gantiSebaran() {
 	var ikut = document.getElementById('ikutSebaran').checked, bobot = bobotForm(true);
 	for (var i = 0; i < 12; i++) {
@@ -1481,9 +1978,12 @@ function hitungForm() {
 		if (d.bagian == 'KEGIATAN') {
 			jumlahBulan('jmlFisik', jumlahkan(duaBelas('f')), true, 2);
 		}
+		var rpbln = [];
 		for (i = 0; i < 12; i++) {
+			rpbln.push(bln[i] + jadwal[i]);
 			document.getElementById('rpBulan' + i).textContent = rapiAngka(bln[i] + jadwal[i], 0);
 		}
+		ringkasSebaran(rpbln);
 		document.getElementById('jmlRp').textContent = rapiAngka(total, 0);
 	}
 	var nama = { TK: 'Tenaga Kerja', MAT: 'Material', VRA: 'VRA', KONTRAK: 'Kontrak', CAPEX: 'Capex' }, lama = d.isi ? d.isi.rp : {}, a = 0, n = 0;
@@ -1522,6 +2022,15 @@ function simpanUbah() {
 		}
 		if (barangBaru ? x.nama.trim() == '' : x.barang == '') {
 			alertify.alert('Info', barangBaru ? 'Pengajuan baru: isi Nama Item.' : 'Pilih Barang dari master, atau centang "Pengajuan baru (belum ada di sistem)".');
+			return;
+		}
+		if (!d.cicil && teks('bulanbeli') === '') {
+			alertify.alert('Info', 'Bulan beli belum dipilih.');
+			return;
+		}
+		var totalCapex = Math.round(x.qty * x.harga * 100) / 100;
+		if (Math.abs(jumlahkan(x.bulan) - totalCapex) > 12) {
+			alertify.alert('Info', 'Jumlah Rp per bulan (' + rapiAngka(jumlahkan(x.bulan), 0) + ') harus sama dengan Qty x Harga (' + rapiAngka(totalCapex, 0) + ').');
 			return;
 		}
 	} else {

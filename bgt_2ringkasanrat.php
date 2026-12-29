@@ -66,6 +66,13 @@ echo "<fieldset style='margin:0;'><legend>" . $_SESSION['lang']['find'] . "</leg
 	</fieldset>";
 CLOSE_BOX();
 
+# gaya A (sama dengan Lihat di Upload Budget): baris tabel putih, judul navy. Hanya tampilan.
+echo "<style>
+	#hasilRat tr.rowcontent{background-color:#FFFFFF;}
+	#hasilRat tr.rowcontent:hover{background-color:#EAF2FB;}
+	#hasilRat fieldset{background-color:#FFFFFF;border:1px solid #D6E1EC;border-radius:6px;box-shadow:none;}
+	#hasilRat legend{height:auto;background:none;padding:0 4px;margin:0;border-radius:0;color:#275370;font-size:13px;}
+</style>";
 OPEN_BOX();
 echo "<div id=hasilRat style='overflow:auto;height:68vh;width:100%;'>" . ($optJenis == '' ? 'Tidak ada unit PPP yang bisa anda akses.' : 'Pilih filter lalu klik ' . $_SESSION['lang']['preview'] . '.') . "</div>";
 CLOSE_BOX();
