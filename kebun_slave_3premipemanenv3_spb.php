@@ -267,9 +267,34 @@ if(count($tglpnn)!=0){
 	$w=" and b.tanggal between '".$tgl1."' and '".$tgl2."'";
 }
 $optspb=makeOption($dbname,'kebun_spbht','nospb,tujuan');
-$str="select a.*,b.tanggal, b.nikmandor, b.nikasisten,c.tahuntanam,c.topografi,d.nospb from ".$dbname.".kebun_prestasi a  
+
+#TPH = tanggal panen + pemanen + blok + tph (semua sesi). TPH memakai angka SPB masing-masing (akumulasi semua sesi) bila:
+#(a) sesi yang sama diangkut lebih dari 1 SPB, atau (b) total semua sesi panen = SPB tetapi rincian per sesinya beda (salah sesi).
+#TPH lain tetap memakai angka panen dan sesinya harus sama dengan SPB.
+$spbtph=$spbtphsesi=$spbjlhsesi=array();
+$strm="select d.tanggalpanen,d.pemanen,d.blok,d.tph,d.sesi,d.nospb,sum(d.jjg) as jjg,sum(d.brondolan) as brondolan from ".$dbname.".kebun_spbdt d
+	join ".$dbname.".kebun_spbht e on d.nospb=e.nospb
+	where d.tanggalpanen between '".$tgl1."' and '".$tgl2."' and e.tujuan!='4' and d.pemanen<>''
+	group by d.tanggalpanen,d.pemanen,d.blok,d.tph,d.sesi,d.nospb";
+$resm=$owlPDO->query($strm) or die(print " Gagal: ".PDOException::getMessage());
+foreach($resm->fetchAll(PDO::FETCH_ASSOC) as $bm){
+	$kuncitph=strtoupper($bm['tanggalpanen'].'|'.$bm['pemanen'].'|'.$bm['blok'].'|'.$bm['tph']);
+	$sesitph=(int)$bm['sesi'];
+	if(!isset($spbtph[$kuncitph][$bm['nospb']])){
+		$spbtph[$kuncitph][$bm['nospb']]=array('jjg'=>0,'brd'=>0);
+	}
+	if(!isset($spbtphsesi[$kuncitph][$sesitph])){
+		$spbtphsesi[$kuncitph][$sesitph]=array('jjg'=>0,'brd'=>0);
+	}
+	$spbtph[$kuncitph][$bm['nospb']]['jjg']+=(float)$bm['jjg'];
+	$spbtph[$kuncitph][$bm['nospb']]['brd']+=(float)$bm['brondolan'];
+	$spbtphsesi[$kuncitph][$sesitph]['jjg']+=(float)$bm['jjg'];
+	$spbtphsesi[$kuncitph][$sesitph]['brd']+=(float)$bm['brondolan'];
+	$spbjlhsesi[$kuncitph][$sesitph][$bm['nospb']]=1;
+}
+$str="select a.*,b.tanggal, b.nikmandor, b.nikasisten,c.tahuntanam,c.topografi,d.nospb,max(case when a.sesi=d.sesi then 1 else 0 end) as sesicocok from ".$dbname.".kebun_prestasi a  
 	left join ".$dbname.".kebun_aktifitas b on a.notransaksi=b.notransaksi  
-	left join ".$dbname.".kebun_spbdt d on a.nik=d.pemanen and a.kodeorg=d.blok and a.tph=d.tph and b.tanggal=d.tanggalpanen and a.sesi=d.sesi
+	left join ".$dbname.".kebun_spbdt d on a.nik=d.pemanen and a.kodeorg=d.blok and a.tph=d.tph and b.tanggal=d.tanggalpanen
 	left join ".$dbname.".kebun_spbht e on d.nospb=e.nospb 
 	left join ".$dbname.".setup_blok c on a.kodeorg=c.kodeorg  
 	where	1=1 ".$w." and ((b.kodeorg='".$unit."' and a.kodeorg like '".$afd."%')".$condKary.")  and e.tujuan!='4' 
@@ -292,9 +317,72 @@ $str="select a.*,b.tanggal, b.nikmandor, b.nikasisten,c.tahuntanam,c.topografi,d
 
 $res=$owlPDO->query($str) or die(print " Gagal: ".PDOException::getMessage());
 $res->setFetchMode(PDO::FETCH_ASSOC);
+#Total panen per TPH dan per sesi (tiap baris panen dihitung sekali walau muncul di beberapa SPB), lalu tentukan TPH yang memakai angka SPB
+$rowspnn=$res->fetchAll(PDO::FETCH_ASSOC);
+$pnntph=$pnntphsesi=$pnntphada=$pakaispb=$spbterpakai=array();
+foreach($rowspnn as $bar){
+	$kuncitph=strtoupper($bar['tanggal'].'|'.$bar['nik'].'|'.$bar['kodeorg'].'|'.$bar['tph']);
+	$sesitph=(int)$bar['sesi'];
+	$kuncibaris=$kuncitph.'|'.$bar['notransaksi'].'|'.$bar['nourut'].'|'.$sesitph;
+	if(isset($pnntphada[$kuncibaris])){
+		continue;
+	}
+	$pnntphada[$kuncibaris]=1;
+	if(!isset($pnntph[$kuncitph])){
+		$pnntph[$kuncitph]=array('besar'=>0,'kecil'=>0,'brd'=>0);
+	}
+	if(!isset($pnntphsesi[$kuncitph][$sesitph])){
+		$pnntphsesi[$kuncitph][$sesitph]=array('jjg'=>0,'brd'=>0);
+	}
+	$pnntph[$kuncitph]['besar']+=(float)$bar['jjgbuahbesar'];
+	$pnntph[$kuncitph]['kecil']+=(float)$bar['jjgbuahkecil'];
+	$pnntph[$kuncitph]['brd']+=(float)$bar['brondolan'];
+	$pnntphsesi[$kuncitph][$sesitph]['jjg']+=(float)$bar['jjgbuahbesar']+(float)$bar['jjgbuahkecil'];
+	$pnntphsesi[$kuncitph][$sesitph]['brd']+=(float)$bar['brondolan'];
+}
+foreach($pnntph as $kuncitph => $pt){
+	if(!isset($spbtph[$kuncitph])){
+		continue;
+	}
+	$totjjgspb=$totbrdspb=0;
+	$bedasesi=false;
+	foreach($spbtphsesi[$kuncitph] as $sesitph => $sp){
+		if(count($spbjlhsesi[$kuncitph][$sesitph])>1){
+			$pakaispb[$kuncitph]=1;
+		}
+		$totjjgspb+=$sp['jjg'];
+		$totbrdspb+=$sp['brd'];
+		$pn=isset($pnntphsesi[$kuncitph][$sesitph]) ? $pnntphsesi[$kuncitph][$sesitph] : array('jjg'=>0,'brd'=>0);
+		if(abs($sp['jjg']-$pn['jjg'])>0.01 or abs($sp['brd']-$pn['brd'])>0.01){
+			$bedasesi=true;
+		}
+	}
+	foreach($pnntphsesi[$kuncitph] as $sesitph => $pn){
+		if(!isset($spbtphsesi[$kuncitph][$sesitph]) and ($pn['jjg']>0.01 or $pn['brd']>0.01)){
+			$bedasesi=true;
+		}
+	}
+	if($bedasesi and abs($totjjgspb-$pt['besar']-$pt['kecil'])<=0.01 and abs($totbrdspb-$pt['brd'])<=0.01){
+		$pakaispb[$kuncitph]=1;
+	}
+}
 $list=$jjgkegpnn=$blokkegpanen=array();
-while($bar=$res->fetch()){
+foreach($rowspnn as $bar){
 	if(!pemanenMasukProses($bar['nik'],$bar['kodeorg'],$unit,$afd,$prd)){
+		continue;
+	}
+	$kuncitph=strtoupper($bar['tanggal'].'|'.$bar['nik'].'|'.$bar['kodeorg'].'|'.$bar['tph']);
+	if(isset($pakaispb[$kuncitph])){
+		#angka SPB untuk TPH ini cukup dihitung sekali
+		if(isset($spbterpakai[$kuncitph.'|'.$bar['nospb']])){
+			continue;
+		}
+		$spbterpakai[$kuncitph.'|'.$bar['nospb']]=1;
+		$jjgpanentph=$pnntph[$kuncitph]['besar']+$pnntph[$kuncitph]['kecil'];
+		$bar['jjgbuahkecil']=($jjgpanentph>0) ? round($spbtph[$kuncitph][$bar['nospb']]['jjg']*$pnntph[$kuncitph]['kecil']/$jjgpanentph) : 0;
+		$bar['jjgbuahbesar']=$spbtph[$kuncitph][$bar['nospb']]['jjg']-$bar['jjgbuahkecil'];
+		$bar['brondolan']=$spbtph[$kuncitph][$bar['nospb']]['brd'];
+	}elseif($bar['sesicocok']!='1'){
 		continue;
 	}
 	if($optspb[$bar['nospb']]!='4'){
