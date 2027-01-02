@@ -418,8 +418,9 @@ $nx = 0;
 $blmabsen .= "<table border='1' cellpadding='5' cellspacing='0'>";
 $blmabsen .= "<tr><th>No.</th><th>Nama Karyawan</th><th>Jumlah Kehadiran</th></tr>";
 
+#yang ditahan hanya karyawan tanpa kehadiran sama sekali (0 hari) di periode ini, dari semua sumber kehadiran di atas
 foreach ($karydidatakary as $karyid) {
-	if (count(isset($cekabsen[$karyid]) ? $cekabsen[$karyid] : array()) < $jlhhari) {
+	if (empty($cekabsen[$karyid]) && empty($arrayhkxx[$karyid])) {
 		$nx++;
 		$blmabsen .= "<tr>";
 		$blmabsen .= "<td>" . $nx . "</td>";
@@ -444,9 +445,9 @@ foreach ($arrayhkxx as $karid => $arrtanggal) {
 	}
 }
 
-// if($nx != '0'){
-// exit("<b> MASIH ADA KARYAWAN GAJI BULANAN BELUM MEMLIKI ABSEN SEBULUAN PENUH (" . $jlhhari . ")</b> <br><br>" . $blmabsen);
-// }
+if ($nx != '0') {
+	exit("<b> WARNING : ADA KARYAWAN GAJI BULANAN YANG TIDAK MEMILIKI ABSEN SAMA SEKALI PADA PERIODE " . $param['periodegaji'] . "</b> <br>Lengkapi absensinya, atau periksa tanggal keluar di Data Karyawan.<br><br>" . $blmabsen);
+}
 
 # ambil semua komponen dari gajipokok=====================
 
