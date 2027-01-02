@@ -1006,7 +1006,7 @@ $query7 = "select a.tanggal,sum(a.upah) as upah,a.idkaryawan as karyawanid,sum(a
 			  from " . $dbname . ".vhc_runhk_vw a left join " . $dbname . ".datakaryawan_hist b on a.idkaryawan=b.karyawanid and b.approval_status='8' and b.periodegaji='" . $param['periodegaji'] . "' and b.version_type='B'
 			  where 1=1 " . $tpkar . " and b.karyawanid in (select karyawanid from datakaryawan_hist where lokasitugas = '" . $param['kodeorg'] . "' and periodegaji='" . $param['periodegaji'] . "' and version_type='B' )
 			  and  (b.tanggalkeluar>='" . $tanggal1 . "' or b.tanggalkeluar='0000-00-00') and b.alokasi in ('0','1')
-			  and substr(a.notransaksi,1,4)='" . $param['kodeorg'] . "' and a.kontanan != 'KONTAN'
+			  and a.kontanan != 'KONTAN'
 			  and a.tanggal >='" . $tanggal1 . "' and a.tanggal<='" . $tanggal2 . "'     
 			  and sistemgaji='Bulanan' and b.periodegaji='" . $param['periodegaji'] . "' and b.version_type='B'   group by a.idkaryawan";
 $premRes2 = fetchData($query7);
@@ -1021,7 +1021,7 @@ $query7 = "select a.tanggal,sum(a.upah) as upah,a.idkaryawan as karyawanid,sum(a
 			  from " . $dbname . ".vhc_runhk_vw a left join " . $dbname . ".datakaryawan_hist b on a.idkaryawan=b.karyawanid and b.approval_status='8' and b.periodegaji='" . $param['periodegaji'] . "' and b.version_type='B'
 			  where 1=1 " . $tpkar . " and b.karyawanid in (select karyawanid from datakaryawan_hist where lokasitugas = '" . $param['kodeorg'] . "' and periodegaji='" . $param['periodegaji'] . "' and version_type='B' )
 			  and  (b.tanggalkeluar>='" . $tanggal1 . "' or b.tanggalkeluar='0000-00-00') and b.alokasi in ('0','1')
-			  and substr(a.notransaksi,1,4)='" . $param['kodeorg'] . "' and a.kontanan = 'KONTAN'
+			  and a.kontanan = 'KONTAN'
 			  and a.tanggal >='" . $tanggal1 . "' and a.tanggal<='" . $tanggal2 . "'     
 			  and sistemgaji='Bulanan' and b.periodegaji='" . $param['periodegaji'] . "' and b.version_type='B'   group by a.idkaryawan";
 $premRes2 = fetchData($query7);
