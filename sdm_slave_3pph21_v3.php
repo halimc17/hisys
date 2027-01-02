@@ -492,6 +492,7 @@ function pphJenisLain($semua = false)
 	return array(
 		'JP' => 'Jasa Produksi',
 		'DM' => 'Dana Motivasi',
+		'THR' => 'THR Manual',
 		PPH_KODE_TUNJPAJAK => 'Tunjangan Pajak',
 		);
 }
@@ -717,7 +718,8 @@ function pphTemplateLain($unit, $per, $sistem)
 		'Jangan mengubah kolom ID Karyawan, NIK, Nama Karyawan, dan judul kolom (kode di dalam tanda [ ] dipakai sistem).',
 		'Angka tidak boleh negatif. Karyawan yang tidak ada di daftar tidak bisa ditambahkan; hubungi HRD bila ada yang kurang.',
 		'Simpan sebagai .xlsx lalu Upload di halaman PPh 21. Upload ulang mengganti angka karyawan yang ada di file.',
-		'Jasa Produksi dan Dana Motivasi masuk total pendapatan PPh 21 pada kolom tersendiri (Januari-November: bulan ini, Desember: total Januari-Desember).',
+		'Jasa Produksi, Dana Motivasi, dan THR Manual masuk total pendapatan PPh 21 pada kolom tersendiri (Januari-November: bulan ini, Desember: total Januari-Desember).',
+		'THR Manual hanya diisi untuk THR yang belum ada di proses gaji. THR yang sudah diproses di gaji otomatis ikut dihitung, jadi jangan diisi lagi agar tidak terhitung dua kali.',
 		'Tunjangan Pajak masuk kolom TJ PAJAK (menambah bruto) dan, saat Proses PPh 21, disimpan sebagai komponen gaji Tunjangan Pajak (153) pada periode itu; di Desember bruto setahun memakai total Januari-Desember, yang disimpan hanya angka Desember.',
 		'PPh 21 Manual adalah PPh 21 yang sudah dilaporkan secara manual (bukan penghasilan). Saat proses, PPh 21 hitungan sistem dikurangi angka ini dan selisihnya menjadi potongan yang diproses (minimal 0). Bila manual melebihi hitungan sistem, kelebihannya tidak dipotong dan dicatat sebagai lebih bayar di snapshot. Untuk Desember, PPh 21 Manual bulan Januari-November ikut dihitung sebagai PPh 21 yang sudah dibayar.',
 	);
